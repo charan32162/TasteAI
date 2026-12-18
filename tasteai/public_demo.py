@@ -74,7 +74,9 @@ async def restricted_app(scope, receive, send):
                 seed_catalog(db)
         except Exception:
             traceback.print_exc()
-            raise
+            await receive()
+            await send({"type": "lifespan.startup.failed", "message": "Fictional catalog initialization failed"})
+            return
         await full_app(scope, receive, send)
         return
     if scope["type"] != "http":
@@ -95,7 +97,7 @@ async def restricted_app(scope, receive, send):
     if any(name.lower() == b"authorization" for name, _ in headers):
         await reject(403, "The public demo supports guest access only.")
         return
-    if path == "/" and method == "GET":
+    if path == "/" and method in {"GET", "HEAD"}:
         await demo_home()(scope, receive, send)
         return
     if method == "POST":
