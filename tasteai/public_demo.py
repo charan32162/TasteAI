@@ -5,12 +5,15 @@ The original application and its normal deployment entry point are unchanged.
 """
 import os
 import secrets
+import tempfile
+import traceback
+from pathlib import Path
 
 # A disposable fictional catalog; no real users or external provider calls.
 os.environ.update({
     "TASTEAI_ENV": "production",
-    "TASTEAI_AUTO_CREATE_SCHEMA": "true",
-    "TASTEAI_DATABASE_URL": "sqlite:////tmp/tasteai-public-demo.db",
+    "TASTEAI_AUTO_CREATE_SCHEMA": "false",
+    "TASTEAI_DATABASE_URL": "sqlite:///" + str(Path(tempfile.mkdtemp(prefix="tasteai-demo-")) / "catalog.db"),
     "TASTEAI_RESTAURANT_PROVIDER": "demo",
     "TASTEAI_ALLOW_LLM": "false",
     "TASTEAI_ALLOW_EXTERNAL_EMBEDDINGS": "false",
@@ -24,7 +27,8 @@ os.environ["TASTEAI_SECRET_KEY"] = secrets.token_urlsafe(48)
 
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from .app import app as full_app, WEB_DIR
+from .app import app as full_app, WEB_DIR, seed_catalog
+from .database import Base, engine, SessionLocal
 
 GET_PATHS = frozenset({
     "/", "/terms", "/privacy", "/assets/styles.css", "/assets/app.js",
@@ -62,6 +66,15 @@ def demo_home():
 
 async def restricted_app(scope, receive, send):
     if scope["type"] == "lifespan":
+        # This database is brand-new and disposable. Build the current model
+        # schema directly; never run this path on an existing database.
+        try:
+            Base.metadata.create_all(engine)
+            with SessionLocal() as db:
+                seed_catalog(db)
+        except Exception:
+            traceback.print_exc()
+            raise
         await full_app(scope, receive, send)
         return
     if scope["type"] != "http":
