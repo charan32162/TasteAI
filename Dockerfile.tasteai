@@ -20,6 +20,7 @@ COPY tasteai/*.py ./tasteai/
 COPY tasteai/alembic.ini ./tasteai/alembic.ini
 COPY tasteai/migrations ./tasteai/migrations
 COPY tasteai/web ./tasteai/web
+COPY tasteai/data/indian_demo_dishes.json ./tasteai/data/indian_demo_dishes.json
 
 USER tasteai
 EXPOSE 8000
