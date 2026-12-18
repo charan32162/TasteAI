@@ -23,7 +23,8 @@
 **/*.db
 **/*.sqlite
 **/*.sqlite3
-tasteai/data
+tasteai/data/*
+!tasteai/data/indian_demo_dishes.json
 tasteai/tests
 tasteai/evaluation
 *.pem
