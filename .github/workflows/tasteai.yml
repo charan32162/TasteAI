@@ -44,10 +44,11 @@ jobs:
       TASTEAI_ALLOW_EXTERNAL_EMBEDDINGS: "false"
       TASTEAI_ALLOW_EXTERNAL_OCR: "false"
       TASTEAI_ALLOW_PAID_PLACES_LOOKUPS: "false"
-      TASTEAI_DATABASE_URL: sqlite:///${{ runner.temp }}/tasteai-ci.db
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Set SQLite database URL
+        run: echo "TASTEAI_DATABASE_URL=sqlite:///$RUNNER_TEMP/tasteai-ci.db" >> "$GITHUB_ENV"
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
