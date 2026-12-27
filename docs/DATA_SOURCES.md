@@ -1,0 +1,1 @@
+The existing synthetic catalog is the only bundled source used for these experiments. Its label counts are 394 vegan, 323 vegetarian, 21 egg and 262 non-vegetarian. No outside food dataset was imported. See [provenance](../DATA_SOURCES.md) and [dataset fingerprint](evaluation/retrieval.json).

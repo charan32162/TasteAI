@@ -1,0 +1,1 @@
+1. Expand independent judgments for regional dish names, conflicting restrictions and realistic missing items. 2. Evaluate compatible semantic providers against BM25. 3. Add opt-in longitudinal feedback experiments. 4. Test concurrent traffic, keyboard-only use, signed-in browser journeys and restores before public launch.

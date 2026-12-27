@@ -1,0 +1,96 @@
+{
+  "corpus_version": 1,
+  "case_count": 110,
+  "catalog_count": 7,
+  "metrics": {
+    "intent_expectation_accuracy": 1.0,
+    "intent_expectations_passed": 165,
+    "intent_expectations_total": 165,
+    "hard_constraint_satisfaction": 1.0,
+    "hard_constraints_passed": 181,
+    "hard_constraints_total": 181,
+    "top_match_attribute_rate": 1.0,
+    "top_match_attributes_passed": 8,
+    "top_match_attributes_total": 8,
+    "explanation_grounding_rate": 1.0,
+    "explanations_grounded": 515,
+    "explanations_checked": 515
+  },
+  "categories": {
+    "budget": {
+      "cases": 15,
+      "expectations_passed": 21,
+      "expectations_total": 21
+    },
+    "combo": {
+      "cases": 15,
+      "expectations_passed": 42,
+      "expectations_total": 42
+    },
+    "edge": {
+      "cases": 20,
+      "expectations_passed": 26,
+      "expectations_total": 26
+    },
+    "explore": {
+      "cases": 5,
+      "expectations_passed": 5,
+      "expectations_total": 5
+    },
+    "language": {
+      "cases": 20,
+      "expectations_passed": 24,
+      "expectations_total": 24
+    },
+    "protein": {
+      "cases": 15,
+      "expectations_passed": 24,
+      "expectations_total": 24
+    },
+    "taste": {
+      "cases": 20,
+      "expectations_passed": 23,
+      "expectations_total": 23
+    }
+  },
+  "rag_grounding": {
+    "synthetic_case_count": 1,
+    "claim_status_accuracy": 1.0,
+    "claim_statuses_expected": 5,
+    "claim_statuses_correct": 5,
+    "supported_claim_citation_coverage": 1.0,
+    "supported_claims": 2,
+    "invalid_claims_excluded": 3,
+    "unsupported_claim_output_rate": 0.0,
+    "prompt_injection_excluded_from_answer_context": true,
+    "failures": []
+  },
+  "rag_retrieval": {
+    "synthetic_case_count": 5,
+    "metrics": {
+      "lexical_exact_match": 1.0,
+      "semantic_match_without_lexical_overlap": 1.0,
+      "hard_budget_filter": 1.0,
+      "stale_evidence_filter": 1.0,
+      "conflicting_price_filter": 1.0
+    },
+    "checks_passed": 5,
+    "checks_total": 5,
+    "failures": []
+  },
+  "multi_restaurant": {
+    "fixture_version": 1,
+    "restaurant_count": 3,
+    "checks_passed": 5,
+    "checks_total": 5,
+    "checks": {
+      "alias_matches": true,
+      "budget_excludes_over_limit": true,
+      "wrong_diet_fails_closed": true,
+      "stale_and_revoked_not_returned": true,
+      "all_results_are_cited": true
+    },
+    "failures": []
+  },
+  "failures": []
+}

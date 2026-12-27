@@ -105,7 +105,7 @@ if __name__ == "__main__":
         out.mkdir(parents=True, exist_ok=True)
         (out / "retrieval.json").write_text(data + "\n", encoding="utf-8")
         with (out / "retrieval.csv").open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=["method", *result["results"]["baseline"]])
+            writer = csv.DictWriter(f, lineterminator="\n", fieldnames=["method", *result["results"]["baseline"]])
             writer.writeheader()
             for method, row in result["results"].items():
                 writer.writerow(dict(method=method, **row))

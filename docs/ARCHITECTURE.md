@@ -1,0 +1,35 @@
+# TasteAI architecture
+
+```mermaid
+flowchart TD
+  Browser --> API[FastAPI]
+  API --> Intent[Parse request and profile]
+  Intent --> Gate{Approved match?}
+  Gate -->|Yes| Menu[Evidence ranking]
+  Gate -->|No, demo allowed| Demo[Filter fictional catalog]
+  Demo --> Score[Preference and history scoring]
+  Score --> Variety[Optional cuisine diversity]
+  Menu --> Response[Explain and label sources]
+  Variety --> Response
+  API --> Agent[Bounded assistant]
+  Agent --> Index[Eligible chunks]
+  Index --> BM[BM25 and optional semantic fusion]
+  BM --> Cite[Validate claims and cite evidence]
+  Cite --> Browser
+  Response --> Browser
+```
+
+The assistant and discovery routes use distinct retrieval paths. BM25 scores approved chunks in RAG. Demo discovery uses deterministic name, ingredient and profile rules. No raw LLM output can set the discovery score.
+
+```mermaid
+erDiagram
+ USER ||--o| TASTE_PROFILE : owns
+ USER ||--o{ FOOD_EVENT : records
+ USER ||--o{ FOOD_MEMORY : saves
+ RESTAURANT ||--o{ DISH : lists
+ DISH o|--o{ FOOD_EVENT : receives
+ MENU_SOURCE ||--o{ MENU_DOCUMENT : supplies
+ MENU_DOCUMENT ||--o{ MENU_ITEM_EVIDENCE : supports
+ MENU_ITEM_EVIDENCE o|--o{ FOOD_EVENT : receives
+ MENU_ITEM_EVIDENCE ||--o{ EVIDENCE_CHUNK : indexes
+```

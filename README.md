@@ -4,6 +4,14 @@ TasteAI is a local-first FastAPI food-intelligence application for personalized,
 
 The default catalog is explicitly fictional and all external providers are disabled unless an operator opts in through private environment configuration. The project does not claim live restaurant menus, real OCR ingestion, or production-scale infrastructure by default.
 
+## Try the v2 demonstration
+
+Search for **spicy chicken biryani under ₹300**. The fictional catalog starts at ₹320 for that dish. Increase the limit to ₹400 and compare two options. Then try **vegetarian dinner under ₹250**, followed by **less spicy** and **no paneer**.
+
+[Integration report](docs/FINAL_INTEGRATION_REPORT.md) · [Architecture](docs/ARCHITECTURE.md) · [Benchmarks](docs/evaluation/RESULTS.md) · [Tests](docs/TESTING.md) · [Limitations](docs/LIMITATIONS.md)
+
+![TasteAI desktop search](docs/screenshots/desktop.jpg)
+
 ## What is implemented
 
 - FastAPI JSON API under `/api/v1` with a browser client served from `tasteai/web`.
