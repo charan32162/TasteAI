@@ -18,3 +18,11 @@
 [Mobile comparison](screenshots/compare-mobile.jpg)
 
 Decision: suitable for a supervised offline portfolio demo. Keep public deployment on hold until data rights, independent quality evaluation, operational controls and accessibility have been reviewed.
+
+## Latest release candidate
+
+The application commit [2a1cad3](https://github.com/charan32162/TasteAI/commit/2a1cad39ace8726850cde62268278e6e3a85330c) adds a Windows launcher, a verified local setup path, and exact-title search. The integration now includes optional onboarding, account insights, session revocation, pantry matching, a [five-method ranking lab](LAB.md), similar dishes, [local metrics and a load probe](OPERATIONS.md), and automated browser checks. See [GitHub Actions](https://github.com/charan32162/TasteAI/actions/runs/52103689665).
+
+Fresh application checkout results: 225 passing tests and one opt-in live test skipped. Four independent Chromium scripts passed. The SQLite migration round trip and model parity check passed. The local demo uses its own database. Existing installs must migrate to 4cee407da920 before serving authenticated requests.
+
+![Ranking lab](screenshots/ranking-lab.jpg)

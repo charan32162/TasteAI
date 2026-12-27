@@ -33,3 +33,24 @@ erDiagram
  MENU_ITEM_EVIDENCE o|--o{ FOOD_EVENT : receives
  MENU_ITEM_EVIDENCE ||--o{ EVIDENCE_CHUNK : indexes
 ```
+
+## Local discovery and experimentation
+
+```mermaid
+flowchart TD
+    Catalog[1,000 fictional dishes] --> Fields[Title, cuisine, taste and ingredients]
+    Fields --> Stats[BM25 index]
+    Fields --> SVD[48-dimensional latent vectors]
+    Catalog --> Filters[Budget and dietary filters]
+    Filters --> Pantry[Pantry coverage]
+    Filters --> Lab[Eligible lab candidates]
+    SVD --> Similar[Similar dishes]
+    Pantry --> Similar
+    Stats --> Lab
+    SVD --> Lab
+    Lab --> Fusion[Reciprocal rank fusion]
+    Fusion --> Rerank[Coverage and exact title]
+    Rerank --> Simulate[Test spice preference]
+```
+
+The lab operates on public fictional fields with synthetic preferences. Similar discovery combines 65% nonnegative latent cosine, 25% ingredient Jaccard and 10% shared cuisine. If pantry mode is active, tag coverage sorts first. Ties retain personalized order.

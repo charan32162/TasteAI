@@ -4,6 +4,12 @@ TasteAI is a local-first FastAPI food-intelligence application for personalized,
 
 The default catalog is explicitly fictional and all external providers are disabled unless an operator opts in through private environment configuration. The project does not claim live restaurant menus, real OCR ingestion, or production-scale infrastructure by default.
 
+## Run on Windows
+
+[Download the integration ZIP](https://github.com/charan32162/TasteAI/archive/refs/heads/upgrade/tasteai-v2.zip), extract it and double-click **Start-TasteAI.cmd**. Install Python 3.12 or 3.13 first. The first run needs internet for packages. Later runs reuse the environment. The local demo opens in your browser. Run `python run_demo.py` on other systems. No model keys are required.
+
+![TasteAI home](docs/screenshots/landing.jpg)
+
 ## Try the v2 demonstration
 
 Search for **spicy chicken biryani under ₹300**. The fictional catalog starts at ₹320 for that dish. Increase the limit to ₹400 and compare two options. Then try **vegetarian dinner under ₹250**, followed by **less spicy** and **no paneer**.
@@ -11,6 +17,12 @@ Search for **spicy chicken biryani under ₹300**. The fictional catalog starts 
 [Integration report](docs/FINAL_INTEGRATION_REPORT.md) · [Architecture](docs/ARCHITECTURE.md) · [Benchmarks](docs/evaluation/RESULTS.md) · [Tests](docs/TESTING.md) · [Limitations](docs/LIMITATIONS.md)
 
 ![TasteAI desktop search](docs/screenshots/desktop.jpg)
+
+Open **What can I cook?** and try rice, coconut and ginger. Compare the listed ingredients, view similar dishes and use Quick setup to create a local taste profile. **Ranking lab** compares five methods and shows stage timings. It uses a simulated profile.
+
+[Lab methodology](docs/LAB.md) · [Concurrency and metrics](docs/OPERATIONS.md) · [Mobile comparison](docs/screenshots/compare-mobile.jpg)
+
+![Ranking lab](docs/screenshots/ranking-lab.jpg)
 
 ## What is implemented
 
@@ -63,7 +75,7 @@ python -m alembic -c tasteai\alembic.ini check
 git diff --check
 ```
 
-GitHub Actions runs the offline suite, strict evaluator, syntax checks, SQLite and PostgreSQL migration checks, Compose validation, and the Docker build. The workflow performs CI verification only; it is not a deployment pipeline.
+GitHub Actions includes Windows launch verification, isolated browser journeys, the offline suite, strict evaluator, syntax checks, SQLite and PostgreSQL migration checks, Compose validation, and the Docker build. The workflow performs CI verification only; it is not a deployment pipeline.
 
 ## Evidence and provider boundaries
 

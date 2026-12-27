@@ -5,3 +5,7 @@
 3. **2–3 min** Ask the assistant to check the search. Explain why a fictional dish cannot prove a restaurant serves it. Try “peanut allergy” and show the abstention.
 4. **3–4 min** Use a disposable demo account. Save a dish, remove it, update Taste DNA, then review what reset preserves.
 5. **4–5 min** Show retrieval.csv and the precision tradeoff. Explain the small synthetic labels and how you would gather independent judgments.
+
+## Alternate technical demonstration
+
+Open What can I cook? and enter rice, coconut and ginger. Search for vegetarian dinner under ₹250. Identify the missing tags and explain the coverage denominator. Choose Find similar dishes. Show the shared ingredient facts and the retained price ceiling. In Ranking lab, compare coconut rice across five columns. Move the test spice slider and explain why only the final ranking changes. Report the MRR tradeoff and the limited synthetic labels.
