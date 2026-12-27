@@ -21,7 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from .discovery import order_matches, shortlist
+from .discovery import named_candidates, order_matches, shortlist
 from .lab import router as lab_router
 from .operations import install_metrics, route_template
 from .database import DATABASE_URL, DEFAULT_DATABASE_URL, SessionLocal, engine, get_db
@@ -505,6 +505,11 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
             for item in evidence_result["results"]
         ]
     else:
+        if not location_only and not request_data.similar_to:
+            dishes, named = named_candidates(dishes, intent)
+            if named:
+                has_food_intent = True
+                diagnostics["unknown_dish"] = not dishes
         ranked = [] if location_only else rank_dishes(
             dishes, profile, events, memories, intent, exploration,
             len(dishes) if catalog_filters else request_data.limit, diagnostics=diagnostics
@@ -568,6 +573,8 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
             if location_only
             else f"The lowest matching demo price is ₹{diagnostics['floor']}. Your ₹{intent['budget_max']} limit is still applied."
             if not ranked and intent["budget_max"] is not None and "floor" in diagnostics
+            else "No matching dish or ingredient was found in this demo catalog. Try another name."
+            if diagnostics.get("unknown_dish")
             else "No supported food preference was detected; showing the closest available menu options."
             if not has_food_intent
             else None

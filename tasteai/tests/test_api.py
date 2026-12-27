@@ -46,6 +46,17 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_original_dish_name_survives_refinement(self):
+        path = "/api/v1/food/search"
+        for query in ("Hyderabadi Chicken Dum Biryani", "Hyderabadi Chicken Dum Biryani, under 400"):
+            rows = self.client.post(path, json={"query": query}).json()["recommendations"]
+            self.assertEqual([r["name"] for r in rows], ["Hyderabadi Chicken Dum Biryani"])
+        out = self.client.post(path, json={"query": "unobtainium under 300"}).json()
+        self.assertEqual(out["recommendations"], [])
+        self.assertIn("No matching dish", out["clarification"])
+        blocked = self.client.post(path, json={"query": "Hyderabadi Chicken Dum Biryani, no chicken"}).json()
+        self.assertEqual(blocked["recommendations"], [])
+
     def test_password_rotation_revocation_and_scoped_closure(self):
         headers = self.register()
         other = self.register("second@example.test")

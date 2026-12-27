@@ -34,3 +34,4 @@ tasteai/evaluation
 *.zip
 *.tar
 *.tar.gz
+.tasteai-demo

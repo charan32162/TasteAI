@@ -59,3 +59,39 @@ def order_matches(rows, coverage, seed, limit):
     rows.sort(key=lambda row: (-row.get("pantry", {}).get("coverage", 0),
                                -row.get("similarity", {}).get("score", 0)))
     return rows[:limit]
+
+
+def named_candidates(dishes, intent):
+    """Resolve the original dish phrase separately from comma-separated refinements."""
+    import re
+    from .evidence_discovery import extract_requested_dish
+    from .rag import _terms
+
+    first = intent["query"].split(",", 1)[0]
+    if not first or intent["recommendation_mode"] != "auto":
+        return dishes, False
+    # Exclusions must never turn into positive search terms.
+    first = re.split(r"\b(?:avoid|never|without|no|exclude|skip|not|don't)\b", first, flags=re.I)[0]
+    phrase = extract_requested_dish(first, intent)
+    ignored = {"dinner", "lunch", "breakfast", "snack", "dessert", "beverage", "snacks",
+               "with", "and", "or", "less", "more", "very", "extra", "high", "low", "oil",
+               "meal", "meals", "new", "options", "anything", "menu", "dishes", "show",
+               "enjoy", "usually", "usual", "make", "cook", "much", "best", "budget", "taste"}
+    tokens = set(_terms(phrase)) - ignored
+    if not tokens or intent["unsupported_constraints"] or intent["contradictions"]:
+        return dishes, False
+    # Prefer a complete title over broad category matches. A strict price or
+    # exclusion can still remove that exact title in the eligibility pass.
+    exact = []
+    matches = []
+    for dish in dishes:
+        title = set(_terms(dish.name))
+        if title == tokens:
+            exact.append(dish)
+        elif tokens <= title | set(_terms(" ".join([dish.cuisine, *dish.ingredients]))):
+            matches.append(dish)
+    if exact or matches:
+        return exact or matches, True
+    if not intent["protein"] and not intent["dish_terms"] and not intent["attribute_targets"] and not intent["avoid"]:
+        return [], True
+    return dishes, False

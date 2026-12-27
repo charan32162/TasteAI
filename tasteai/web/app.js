@@ -181,7 +181,7 @@ function renderRecommendations(items, clarification = null, scrollToResults = tr
   $("#result-count").textContent = `${visibleItems.length} ${visibleItems.length === 1 ? "option" : "options"}`;
   $("#best-result").innerHTML = visibleItems.length
     ? renderCard(visibleItems[0], signedIn(), true)
-    : `<div class="empty-result"><span>✳</span><h3>${clarification?.startsWith("The lowest") ? "No match within budget." : clarification ? "I can't safely match that yet." : "No match just yet."}</h3><p>${escapeHtml(clarification || "Try a different craving or relax the budget and filters.")}</p></div>`;
+    : `<div class="empty-result"><span>✳</span><h3>${clarification?.startsWith("The lowest") ? "No match within budget." : clarification?.startsWith("No matching") ? "No matches found." : clarification ? "I can't safely match that yet." : "No match just yet."}</h3><p>${escapeHtml(clarification || "Try a different craving or relax the budget and filters.")}</p></div>`;
   const alternatives = visibleItems.slice(1);
   const sort = $("#sort").value;
   if (sort !== "rank") {

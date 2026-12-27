@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "tasteai/**"
+      - "Start-TasteAI.cmd"
+      - "run_demo.py"
       - "Dockerfile.tasteai"
       - "compose.yaml"
       - ".dockerignore"
@@ -15,6 +17,8 @@ on:
   pull_request:
     paths:
       - "tasteai/**"
+      - "Start-TasteAI.cmd"
+      - "run_demo.py"
       - "Dockerfile.tasteai"
       - "compose.yaml"
       - ".dockerignore"
@@ -78,6 +82,34 @@ jobs:
           python -m alembic -c tasteai/alembic.ini downgrade -1
           python -m alembic -c tasteai/alembic.ini upgrade head
           python -m alembic -c tasteai/alembic.ini check
+
+  windows-launcher:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start the Windows demo and verify the catalog
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/c Start-TasteAI.cmd --no-browser --port 8924" -PassThru
+          try {
+            $ready = $false
+            foreach ($attempt in 1..180) {
+              if ($process.HasExited) { throw "Launcher exited before readiness" }
+              try {
+                $health = Invoke-RestMethod "http://127.0.0.1:8924/api/v1/ready" -TimeoutSec 2
+                if ($health.status -eq "ready") { $ready = $true; break }
+              } catch { Start-Sleep -Seconds 2 }
+            }
+            if (-not $ready) { throw "Demo was not ready" }
+            $data = Invoke-RestMethod -Uri "http://127.0.0.1:8924/api/v1/food/search" -Method Post -ContentType "application/json" -Body '{"query":"vegetarian dinner under 250"}'
+            if ($data.recommendations.Count -lt 1) { throw "Demo catalog was empty" }
+          } finally {
+            if (-not $process.HasExited) { & taskkill.exe /PID $process.Id /T /F }
+          }
 
   browser-journeys:
     runs-on: ubuntu-latest
