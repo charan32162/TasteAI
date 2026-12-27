@@ -6,7 +6,7 @@ The default catalog is explicitly fictional and all external providers are disab
 
 ## What changed in V3
 
-[Mobile view](docs/screenshots/v3-mobile.jpg) · [Food reference](docs/screenshots/usda.jpg) · [60 interview questions](docs/portfolio/V3_INTERVIEW.md) · [Demo script](docs/portfolio/DEMO_SCRIPT.md)
+[Mobile view](docs/screenshots/v3-mobile.jpg) · [Food reference](docs/screenshots/usda.jpg) · [Demo script](docs/portfolio/DEMO_SCRIPT.md)
 
 Search 1,000 synthetic dishes or explore 186 [USDA reference foods](docs/DATA_SOURCES.md) separately. Try **Paneer vaddu, spicy ga undali** and refine with **only South Indian**. Open the food reference and look up **firni** to inspect the source.
 

@@ -1,12 +1,12 @@
 # TasteAI V3 integration
 
-[PR #3 and final merge SHA](https://github.com/charan32162/TasteAI/pull/3) · [Main ZIP](https://github.com/charan32162/TasteAI/archive/refs/heads/main.zip) · [Interview guide](portfolio/V3_INTERVIEW.md)
+[PR #3 and final merge SHA](https://github.com/charan32162/TasteAI/pull/3) · [Main ZIP](https://github.com/charan32162/TasteAI/archive/refs/heads/main.zip)
 
 PR #2 merged at cee2ed055ca90f586626a199823519c223110f22. Fresh checks before and after integration reproduced the earlier retrieval scores. The final PR record identifies the immutable V3 merge and subsequent verification. Use git rev-parse HEAD in a clone to identify its revision.
 
 V3 adds a [reference library](DATA_SOURCES.md), [optional neural ranking](neural/README.md), [per-account learning](learning/README.md), constrained follow-ups, auth error redaction and account-scoped history deletion. Two Telugu exclusions initially failed on 16 of 80 returned slots. After correction, 12 curated prompts yielded zero measured violations. A separate regression covers South Indian refinements.
 
-Local checks ran 241 tests with 239 passes and two opt-in skips. All five optional neural module tests passed separately with network access denied. Paid Places remained off. See [accessibility](accessibility.md), [latency](performance/README.md) and [architecture](ARCHITECTURE.md). This build targets a supervised portfolio demo. No public deployment or release was made.
+Local checks ran 241 tests with 239 passes and two opt-in skips. All five optional neural module tests passed separately with network access denied. Paid Places remained off. See [accessibility](accessibility.md), [latency](performance/README.md) and [architecture](ARCHITECTURE.md). This build targets a supervised local demo. No public deployment or release was made.
 
 # TasteAI v2 review
 
@@ -21,13 +21,13 @@ Local checks ran 241 tests with 239 passes and two opt-in skips. All five option
 | Retrieval | Token overlap and local feature hashing | BM25, aliases, optional semantic rank fusion, abstention on unverifiable restrictions |
 | Evidence | Existing synthetic regression suite | Added ranking, preference, latency and Chromium checks |
 
-[Architecture](ARCHITECTURE.md) · [Results](evaluation/RESULTS.md) · [Verification](progress/TEST_RESULTS.md) · [Setup](LOCAL_SETUP.md) · [Limits](LIMITATIONS.md) · [Demo](portfolio/DEMO_SCRIPT.md) · [Interview practice](portfolio/INTERVIEW_PREPARATION.md)
+[Architecture](ARCHITECTURE.md) · [Results](evaluation/RESULTS.md) · [Verification](progress/TEST_RESULTS.md) · [Setup](LOCAL_SETUP.md) · [Limits](LIMITATIONS.md) · [Demo](portfolio/DEMO_SCRIPT.md)
 
 ![Discovery](screenshots/desktop.jpg)
 
 [Mobile comparison](screenshots/compare-mobile.jpg)
 
-Decision: suitable for a supervised offline portfolio demo. Keep public deployment on hold until data rights, independent quality evaluation, operational controls and accessibility have been reviewed.
+Decision: suitable for a supervised offline local demo. Keep public deployment on hold until data rights, independent quality evaluation, operational controls and accessibility have been reviewed.
 
 ## Latest release candidate
 
