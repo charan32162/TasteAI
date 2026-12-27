@@ -46,6 +46,11 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_budget_gap_preserves_requested_dish(self):
+        result = self.client.post('/api/v1/food/search', json={'query': 'spicy chicken biryani under ₹300'}).json()
+        self.assertEqual(result['recommendations'], [])
+        self.assertIn('₹320', result['clarification'])
+
     def test_scoped_controls_and_readiness(self):
         a, b = self.register(), self.register("second@example.test")
         self.assertEqual(self.client.get("/api/v1/ready").status_code, 200)

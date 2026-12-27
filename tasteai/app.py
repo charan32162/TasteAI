@@ -439,7 +439,9 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
         )
     profile_exploration = int(profile.features.get("adventure", 4)) / 10
     exploration = max(0.0, min(1.0, request_data.exploration * 0.75 + profile_exploration * 0.25))
+    diagnostics = {}
     has_food_intent = any((
+        intent["dish_terms"],
         intent["protein"], intent["exclude_proteins"], intent["spice_level"],
         intent["attribute_targets"], intent["vegetarian"], intent["budget_max"],
         intent["budget_target"], intent["avoid"], intent["affordable"],
@@ -477,7 +479,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
         ]
     else:
         ranked = [] if location_only else rank_dishes(
-            dishes, profile, events, memories, intent, exploration, request_data.limit
+            dishes, profile, events, memories, intent, exploration, request_data.limit, diagnostics=diagnostics
         )
     return {
         "intent": intent,
@@ -534,6 +536,8 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
             if location_only and intent["location_requested"]
             else "Add an area to the optional nearby search, or enter a food craving to browse the fictional demo menu."
             if location_only
+            else f"The lowest matching demo price is ₹{diagnostics['floor']}. Your ₹{intent['budget_max']} limit is still applied."
+            if not ranked and intent["budget_max"] is not None and "floor" in diagnostics
             else "No supported food preference was detected; showing the closest available menu options."
             if not has_food_intent
             else None

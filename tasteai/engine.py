@@ -506,6 +506,7 @@ def rank_dishes(
     intent: dict[str, Any],
     exploration: float = 0.3,
     limit: int = 10,
+    diagnostics: dict | None = None,
 ) -> list[dict[str, Any]]:
     weights = ranking_weights()
     known = {event.dish_id for event in events if event.kind in {"tried", "like", "dislike"}}
@@ -567,6 +568,8 @@ def rank_dishes(
         if tokens & blocked_terms or any(_matches_term(dish, term) for term in blocked_phrases):
             continue
         price = getattr(dish, "price_inr", None)
+        if diagnostics is not None and price is not None:
+            diagnostics["floor"] = min(price, diagnostics.get("floor", price))
         if budget is not None and (price is None or price > budget):
             continue
         known_features = [
