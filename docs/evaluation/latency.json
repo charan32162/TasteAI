@@ -1,0 +1,15 @@
+{
+  "requests": 50,
+  "concurrency": 1,
+  "warmup": 5,
+  "queries": [
+    "vegetarian dinner under 250",
+    "chicken biryani under 400",
+    "surprise me",
+    "peanut allergy",
+    "no garlic under 180"
+  ],
+  "p50_ms": 42.77,
+  "p95_ms": 153.92,
+  "p99_ms": 178.51
+}

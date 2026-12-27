@@ -1,0 +1,34 @@
+{
+  "empty": {
+    "selects": 5,
+    "ms": 88.29
+  },
+  "repeat": {
+    "selects": 5,
+    "ms": 37.78
+  },
+  "catalog": {
+    "vegan": 394,
+    "non_vegetarian": 262,
+    "vegetarian": 323,
+    "egg": 21
+  },
+  "cold": {
+    "spice_mae": 3.75,
+    "cuisines_at_5": 4.333,
+    "violations": 0,
+    "returned": 60
+  },
+  "explicit": {
+    "spice_mae": 0.033,
+    "cuisines_at_5": 4.167,
+    "violations": 0,
+    "returned": 60
+  },
+  "explore": {
+    "spice_mae": 0.033,
+    "cuisines_at_5": 5,
+    "violations": 0,
+    "returned": 60
+  }
+}

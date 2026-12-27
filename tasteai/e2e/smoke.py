@@ -1,0 +1,49 @@
+"""Run against an isolated demo server, with Playwright and Chromium installed."""
+import os
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def run():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        for width in (1440, 390):
+            page = browser.new_page(viewport={"width": width, "height": 900})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(os.getenv("DEMO_URL", "http://127.0.0.1:8000"))
+            page.wait_for_selector("[data-compare]")
+            assert page.evaluate("document.documentElement.scrollWidth") == width
+            for i in (0, 1):
+                page.locator("[data-compare]").nth(i).check()
+            page.click("#compare-open")
+            expect(page.locator("#comparison tr")).to_have_count(13)
+            page.keyboard.press("Escape")
+            page.click("#compare-clear")
+            page.fill("#search-input", "spicy chicken biryani under ₹300")
+            page.press("#search-input", "Enter")
+            expect(page.locator("#best-result")).to_contain_text("₹320")
+            page.fill("#search-input", "vegetarian dinner under ₹250")
+            page.press("#search-input", "Enter")
+            page.wait_for_selector("[data-compare]")
+            for followup in ("less spicy", "no paneer"):
+                page.fill("#refinement", followup)
+                with page.expect_response("**/food/search") as response:
+                    page.press("#refinement", "Enter")
+                results = response.value.json()["recommendations"]
+                assert results and all(row["price_inr"] <= 250 and row["vegetarian"] for row in results)
+                assert all(row["attributes"]["dataset_metadata"]["meal_type"] == "main_course" for row in results)
+            assert all("paneer" not in str(row["ingredients"]).lower() for row in results)
+            page.click("#why-best")
+            expect(page.locator("#refine-note")).to_contain_text(results[0]["name"])
+            page.click("#assistant-panel summary")
+            page.click("#ask-assistant")
+            expect(page.locator("#assistant-answer")).to_contain_text("could not be verified")
+            assert not errors, errors
+            print("passed", width)
+            page.close()
+        browser.close()
+
+
+if __name__ == "__main__":
+    run()

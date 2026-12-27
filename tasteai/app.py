@@ -16,11 +16,15 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as PathParam, Query, Request, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import inspect, select
+from sqlalchemy import delete, inspect, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from .database import SessionLocal, engine, get_db
+from .discovery import named_candidates, order_matches, shortlist
+from .lab import router as lab_router
+from .operations import install_metrics, route_template
+from .database import DATABASE_URL, DEFAULT_DATABASE_URL, SessionLocal, engine, get_db
 from .engine import (
     analyze_review_excerpts,
     capture_memory,
@@ -103,7 +107,8 @@ from .schemas import (
     TasteTransferRequest,
     TasteProfileUpdate,
 )
-from .security import create_access_token, decode_access_token, hash_password, validate_security_config, verify_password
+from .schemas import ChangePassword, VerifyAccount
+from .security import create_access_token, decode_session, hash_password, validate_security_config, verify_password
 
 load_dotenv(Path(__file__).with_name(".env"))
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -207,8 +212,14 @@ def seed_catalog(db: Session) -> None:
         if db.get(Restaurant, item.id) is None:
             db.add(Restaurant(id=item.id, name=item.name, city=item.city, source_label=provider.source_label, is_fictional_demo=True))
     db.flush()
-    for item in provider.dishes():
-        existing = db.get(Dish, item.id)
+    dishes = provider.dishes()
+    existing_by_id = {}
+    # Keep parameter counts below older SQLite limits.
+    for start in range(0, len(dishes), 500):
+        ids = [item.id for item in dishes[start:start + 500]]
+        existing_by_id.update((d.id, d) for d in db.scalars(select(Dish).where(Dish.id.in_(ids))))
+    for item in dishes:
+        existing = existing_by_id.get(item.id)
         if existing is None:
             db.add(Dish(
                 id=item.id,
@@ -228,11 +239,21 @@ def seed_catalog(db: Session) -> None:
     logger.info("seeded fictional demo catalog: dishes=%d reviews=0", len(provider.dishes()))
 
 
+def auto_initialize_catalog() -> bool:
+    setting = os.getenv("TASTEAI_AUTO_CREATE_SCHEMA")
+    if setting is not None:
+        if setting.lower() not in {"true", "false"}:
+            raise RuntimeError("TASTEAI_AUTO_CREATE_SCHEMA must be true or false.")
+        return setting.lower() == "true"
+    return (os.getenv("TASTEAI_ENV", "development").lower() == "development"
+            and DATABASE_URL == DEFAULT_DATABASE_URL)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     validate_security_config()
     restaurant_provider_status()
-    if os.getenv("TASTEAI_AUTO_CREATE_SCHEMA", "false").lower() == "true":
+    if auto_initialize_catalog():
         migrate_schema()
         with SessionLocal() as db:
             seed_catalog(db)
@@ -246,6 +267,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 WEB_DIR = Path(__file__).with_name("web")
+app.include_router(lab_router)
 app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
 
 
@@ -274,7 +296,7 @@ async def log_request(request: Request, call_next):
         "request request_id=%s method=%s path=%s status=%d duration_ms=%s remaining=%s",
         request_id,
         request.method,
-        request.url.path,
+        route_template(request.scope),
         response.status_code,
         elapsed_ms,
         remaining,
@@ -282,6 +304,8 @@ async def log_request(request: Request, call_next):
     response.headers["X-Request-ID"] = request_id
     if remaining is not None:
         response.headers["X-RateLimit-Remaining"] = str(remaining)
+    if request.headers.get("authorization") or request.url.path.startswith("/api/v1/auth/"):
+        response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Response-Time-ms"] = str(elapsed_ms)
     return response
 
@@ -292,11 +316,12 @@ def optional_current_user(request: Request, db: Session = Depends(get_db)) -> Us
         return None
     if not header.startswith("Bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in to continue.")
-    user_id = decode_access_token(header[7:])
-    if user_id is None:
+    session = decode_session(header[7:])
+    if session is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your session is invalid or expired.")
+    user_id, version = session
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.session_version != version:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your account is no longer available.")
     return user
 
@@ -306,6 +331,9 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in to continue.")
     return user
+
+
+install_metrics(app, current_user)
 
 
 def current_menu_photo_reviewer(user: User = Depends(current_user)) -> User:
@@ -432,7 +460,15 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
         )
     profile_exploration = int(profile.features.get("adventure", 4)) / 10
     exploration = max(0.0, min(1.0, request_data.exploration * 0.75 + profile_exploration * 0.25))
+    diagnostics = {}
+    catalog_filters = bool(request_data.pantry or request_data.cuisine or request_data.meal or request_data.similar_to)
+    if catalog_filters:
+        seed = next((d for d in dishes if d.id == request_data.similar_to), None)
+        if request_data.similar_to and (not seed or not seed.attributes.get("dataset_metadata")):
+            raise HTTPException(404, "Unknown demo dish")
+        dishes, coverage = shortlist(dishes, request_data)
     has_food_intent = any((
+        catalog_filters, intent["dish_terms"], intent["meal_type"],
         intent["protein"], intent["exclude_proteins"], intent["spice_level"],
         intent["attribute_targets"], intent["vegetarian"], intent["budget_max"],
         intent["budget_target"], intent["avoid"], intent["affordable"],
@@ -441,7 +477,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     ))
     location_only = bool(intent["location_requested"] or intent["restaurant_discovery"]) and not has_food_intent
     evidence_result = None
-    if not location_only:
+    if not catalog_filters and not location_only and not any(m.permanence == "explicit" for m in memories):
         evidence_result = search_menu_evidence(
             db,
             request_data.query,
@@ -469,9 +505,17 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
             for item in evidence_result["results"]
         ]
     else:
+        if not location_only and not request_data.similar_to:
+            dishes, named = named_candidates(dishes, intent)
+            if named:
+                has_food_intent = True
+                diagnostics["unknown_dish"] = not dishes
         ranked = [] if location_only else rank_dishes(
-            dishes, profile, events, memories, intent, exploration, request_data.limit
+            dishes, profile, events, memories, intent, exploration,
+            len(dishes) if catalog_filters else request_data.limit, diagnostics=diagnostics
         )
+        if catalog_filters:
+            ranked = order_matches(ranked, coverage, seed, request_data.limit)
     return {
         "intent": intent,
         "recommendations": ranked,
@@ -527,6 +571,10 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
             if location_only and intent["location_requested"]
             else "Add an area to the optional nearby search, or enter a food craving to browse the fictional demo menu."
             if location_only
+            else f"The lowest matching demo price is ₹{diagnostics['floor']}. Your ₹{intent['budget_max']} limit is still applied."
+            if not ranked and intent["budget_max"] is not None and "floor" in diagnostics
+            else "No matching dish or ingredient was found in this demo catalog. Try another name."
+            if diagnostics.get("unknown_dish")
             else "No supported food preference was detected; showing the closest available menu options."
             if not has_food_intent
             else None
@@ -547,6 +595,16 @@ def terms_of_use():
 @app.get("/privacy", include_in_schema=False)
 def privacy_policy():
     return FileResponse(WEB_DIR / "privacy.html")
+
+
+@app.get("/api/v1/ready")
+def readiness(db: Session = Depends(get_db)):
+    try:
+        if db.scalar(select(Dish.id).limit(1)) is not None:
+            return {"status": "ready"}
+    except SQLAlchemyError:
+        logger.warning("Catalog readiness check failed")
+    raise HTTPException(status_code=503, detail="Catalog unavailable")
 
 
 @app.get("/api/v1/health")
@@ -602,7 +660,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     except IntegrityError as error:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with that email already exists.") from error
-    return {"access_token": create_access_token(user.id), "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email}}
+    return {"access_token": create_access_token(user.id, user.session_version), "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email}}
 
 
 @app.post("/api/v1/auth/login")
@@ -610,7 +668,45 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == body.email.lower().strip()))
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email or password is incorrect.")
-    return {"access_token": create_access_token(user.id), "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email}}
+    return {"access_token": create_access_token(user.id, user.session_version), "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email}}
+
+
+def rotate_sessions(db: Session, user: User, **changes) -> None:
+    # Concurrent password updates must not silently overwrite one another.
+    result = db.execute(update(User).where(
+        User.id == user.id, User.session_version == user.session_version
+    ).values(session_version=User.session_version + 1, **changes))
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Account changed. Sign in again.")
+
+
+@app.post("/api/v1/users/me/sign-out-all", status_code=204)
+def sign_out_all(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    rotate_sessions(db, user)
+    db.commit()
+
+
+@app.post("/api/v1/users/me/password", status_code=204)
+def change_password(body: ChangePassword, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(403, "Current password is incorrect.")
+    if body.current_password == body.new_password:
+        raise HTTPException(400, "Choose a different password.")
+    rotate_sessions(db, user, password_hash=hash_password(body.new_password))
+    db.commit()
+
+
+@app.post("/api/v1/users/me/close", status_code=204)
+def close_account(body: VerifyAccount, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(403, "Current password is incorrect.")
+    # Preserve a disabled ID for reviewer attribution and prevent SQLite ID reuse.
+    rotate_sessions(db, user, name="Closed account", email=f"closed-{uuid4().hex}@invalid.invalid",
+                    password_hash="disabled")
+    for model in (FoodEvent, FoodMemory, TasteProfile):
+        db.execute(delete(model).where(model.user_id == user.id))
+    db.commit()
 
 
 @app.get("/api/v1/users/me")
@@ -638,6 +734,13 @@ def update_taste_profile(body: TasteProfileUpdate, db: Session = Depends(get_db)
     db.commit()
     db.refresh(profile)
     return profile_payload(profile)
+
+
+@app.get("/api/v1/food/facets")
+def demo_facets():
+    dishes = provider.dishes()
+    return {"cuisines": sorted({d.cuisine for d in dishes}),
+            "ingredients": sorted({tag for d in dishes for tag in d.ingredients})}
 
 
 @app.get("/api/v1/food/catalog")
@@ -721,11 +824,24 @@ def reindex_approved_evidence(
         _close_optional_provider(embedder)
 
 
+def _requires_ingredient_evidence(db: Session, user: User) -> bool:
+    profile = ensure_profile(db, user.id)
+    return bool(profile.dietary_restrictions or profile.disliked_ingredients or db.scalar(
+        select(FoodMemory.id).where(FoodMemory.user_id == user.id, FoodMemory.permanence == "explicit").limit(1)
+    ))
+
+
 @app.post("/api/v1/rag/query")
-def rag_query(body: RagQueryRequest, request: Request, db: Session = Depends(get_db)):
+def rag_query(body: RagQueryRequest, request: Request, db: Session = Depends(get_db),
+              user: User | None = Depends(optional_current_user)):
     client_id = request.client.host if request.client else "unknown"
     if not rag_query_rate_limit.check(client_id):
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="RAG query limit reached; try again shortly.", headers={"Retry-After": "60"})
+    if user and _requires_ingredient_evidence(db, user):
+        return {**answer_from_evidence([]), "retrieval": "abstained",
+                "answer": "This index cannot verify your saved dietary or ingredient restrictions.",
+                "retrieval_provider": {"status": "skipped", "provider": None, "error_type": None},
+                "generation": {"status": "no_evidence", "provider": None}, "result_count": 0, "results": []}
     effective_budget = body.budget_max
     if effective_budget is None:
         parsed_budget = parse_intent(body.query).get("budget_max")
@@ -1466,11 +1582,37 @@ def event_history(db: Session, user_id: int, kind: str | None = None) -> list[Fo
     return list(db.scalars(query.order_by(FoodEvent.created_at.desc()).limit(100)).unique())
 
 
+@app.delete("/api/v1/food/saved/{dish_id}", status_code=204)
+def unsave_dish(dish_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    db.execute(delete(FoodEvent).where(
+        FoodEvent.user_id == user.id, FoodEvent.kind == "save", FoodEvent.dish_id == dish_id
+    ))
+    db.commit()
+
+
+@app.delete("/api/v1/users/me/taste-profile", status_code=204)
+def reset_preferences(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    # Keep explicit dietary restrictions, memories and activity separate.
+    profile = ensure_profile(db, user.id)
+    profile.features = DEFAULT_FEATURES.copy()
+    profile.feature_provenance = {}
+    profile.preferred_cuisines = []
+    profile.liked_ingredients = []
+    profile.disliked_ingredients = []
+    db.commit()
+
+
+@app.delete("/api/v1/agent/history", status_code=204)
+def clear_conversation_memory(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    db.execute(delete(FoodMemory).where(FoodMemory.user_id == user.id, FoodMemory.kind == "conversation"))
+    db.commit()
+
+
 @app.get("/api/v1/food/history")
 def food_history(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return [{
         "id": event.id, "action": event.kind, "rating": event.rating, "note": event.note,
-        "created_at": event.created_at, "dish_id": event.dish_id, "dish_name": event.dish.name,
+        "created_at": event.created_at, "dish_id": event.dish_id, "dish_name": event.dish.name if event.dish else None, "evidence_id": event.evidence_id,
     } for event in event_history(db, user.id)]
 
 
@@ -1479,12 +1621,13 @@ def saved_food(db: Session = Depends(get_db), user: User = Depends(current_user)
     seen = set()
     result = []
     for event in event_history(db, user.id, "save"):
-        if event.dish_id not in seen:
+        if event.dish is not None and event.dish_id not in seen:
             seen.add(event.dish_id)
             result.append({
                 "dish_id": event.dish.id, "name": event.dish.name, "cuisine": event.dish.cuisine,
                 "price_inr": event.dish.price_inr, "restaurant": event.dish.restaurant.name,
-                "source_label": event.dish.source_label,
+                "source_label": event.dish.source_label, "vegetarian": event.dish.vegetarian,
+                "ingredients": event.dish.ingredients, "attributes": event.dish.attributes,
             })
     return result
 
@@ -1568,6 +1711,10 @@ def agent_chat(
         }
 
     def retrieve(query: str) -> list[dict]:
+        if body.pantry or body.meal or body.cuisine or body.similar_to:
+            return []
+        if user and _requires_ingredient_evidence(db, user):
+            return []
         if not rag_query_rate_limit.check(client_id):
             return []
         embedder = None

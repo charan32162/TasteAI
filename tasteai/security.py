@@ -43,18 +43,23 @@ def verify_password(password: str, encoded: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, version: int = 0) -> str:
     now = datetime.now(timezone.utc)
     return jwt.encode(
-        {"sub": str(user_id), "iat": now, "exp": now + timedelta(hours=ACCESS_TOKEN_HOURS)},
+        {"sub": str(user_id), "version": version, "iat": now, "exp": now + timedelta(hours=ACCESS_TOKEN_HOURS)},
         _secret(),
         algorithm=ALGORITHM,
     )
 
 
-def decode_access_token(token: str) -> int | None:
+def decode_session(token: str) -> tuple[int, int] | None:
     try:
-        subject = jwt.decode(token, _secret(), algorithms=[ALGORITHM]).get("sub")
-        return int(subject)
+        claims = jwt.decode(token, _secret(), algorithms=[ALGORITHM], options={"require": ["exp", "sub"]})
+        return int(claims["sub"]), int(claims.get("version", 0))
     except (jwt.InvalidTokenError, TypeError, ValueError):
         return None
+
+
+def decode_access_token(token: str) -> int | None:
+    session = decode_session(token)
+    return session[0] if session else None

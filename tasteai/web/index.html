@@ -7,6 +7,8 @@
     <meta name="description" content="A food recommendation that learns what you love." />
     <title>TasteAI — made for your taste</title>
     <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/setup.css" />
+    <link rel="stylesheet" href="/assets/lab.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -30,12 +32,12 @@
       </aside>
 
       <main class="main-content">
-        <header class="topbar"><span class="eyebrow">A LITTLE MORE YOU IN EVERY BITE</span><div class="demo-label"><span></span> Fictional demo menu</div></header>
+        <header class="topbar"><span class="eyebrow">DISCOVER  /  TASTEAI</span><div class="demo-label"><span></span> Fictional demo menu</div></header>
         <section class="view-panel active" id="view-discover">
           <div class="hero">
             <div class="hero-kicker"><span class="sparkle">✳</span> YOUR PERSONAL FOOD TWIN</div>
             <h1>What sounds<br /><em>good to you?</em></h1>
-            <p class="hero-copy">Tell us what you're craving. Get a best match from the fictional demo menu—no account needed.</p>
+            <p class="hero-copy">Search by dish, ingredient or budget. Compare your best matches from a fictional menu without signing in.</p>
             <form class="search-box" id="search-form">
               <span class="search-icon">⌕</span>
               <input id="search-input" type="text" maxlength="500" placeholder="Something spicy, crispy, under ₹300…" autocomplete="off" aria-label="Describe what food you want" />
@@ -44,6 +46,7 @@
             <div class="quick-prompts" aria-label="Try a suggestion">
               <span>TRY</span>
               <button type="button" data-prompt="Something spicy and crispy under ₹300">Spicy + crispy</button>
+              <button type="button" data-prompt="Paneer">Paneer</button>
               <button type="button" data-prompt="Vegetarian under ₹200">Veg under ₹200</button>
               <button type="button" data-prompt="Something filling under ₹300">Filling</button>
               <button type="button" data-prompt="Show me something like what I usually enjoy" data-mode="usual">My usual</button>
@@ -53,9 +56,55 @@
             </div>
           </div>
           <div class="control-row">
-            <label class="budget-control">MAX BUDGET <span>₹</span><input id="budget-input" type="number" min="1" max="100000" placeholder="Any" aria-label="Maximum budget in rupees" /></label>
+            <button class="text-button" id="restart">Reset search</button>
+            <label class="budget-control">MAX BUDGET <span>₹</span><input id="budget-input" form="search-form" type="number" min="1" max="100000" placeholder="Any" aria-label="Maximum budget in rupees" /></label>
             <label class="explore-control"><span class="control-heading">EXPLORE MODE</span><span class="range-labels"><span>Familiar</span><span id="explore-value">A little new</span><span>Adventurous</span></span><input id="explore-range" type="range" min="0" max="100" value="30" aria-label="How adventurous should recommendations be?" /></label>
           </div>
+          <details class="kitchen" id="kitchen">
+            <summary>What can I cook? <span>Pantry, cuisine and meal filters</span></summary>
+            <form id="pantry-form">
+              <label>Ingredients on hand
+                <input id="pantry" maxlength="500" placeholder="rice, ginger, coconut" aria-describedby="pantry-help">
+              </label>
+              <label>Cuisine<select id="cuisine"><option value="">All cuisines</option></select></label>
+              <label>Meal<select id="meal"><option value="">Any meal</option><option value="breakfast">Breakfast</option><option value="main_course">Lunch or dinner</option><option value="snack">Snack</option><option value="side_dish">Side dish</option><option value="dessert">Dessert</option><option value="beverage">Drink</option></select></label>
+              <button class="button-primary">Find dishes</button>
+            </form>
+            <p id="pantry-help">Separate ingredients with commas. Results show coverage of listed tags only. Full recipes, preparation times and nutrition are unavailable.</p>
+            <div id="pantry-tags" aria-label="Suggested ingredient tags"></div>
+          </details>
+          <div id="limits" aria-live="polite"></div>
+          <p class="search-message" id="search-message" role="status" aria-live="polite"></p>
+          <div class="results-shell" id="results-shell" hidden>
+            <form id="refine" hidden>
+              <label for="refinement">Refine this search</label>
+              <input id="refinement" placeholder="e.g. vegetarian" maxlength="250" required autocomplete="off" />
+              <button class="button-secondary">Apply</button>
+              <button type="button" id="why-best" class="text-button">Why this pick?</button>
+              <small id="refine-note" role="status"></small>
+            </form>
+            <details id="assistant-panel">
+              <summary>Ask the food assistant</summary>
+              <p class="form-note">Review the current search against approved menus. Signed-in requests can create food memories. Optional AI providers may receive the query if enabled.</p>
+              <button id="ask-assistant" class="button-secondary">Check this search</button>
+              <p id="assistant-answer" role="status"></p>
+            </details>
+            <section class="best-match-section"><span class="eyebrow">YOUR BEST MATCH</span><div id="best-result" aria-live="polite"></div></section>
+            <section class="alternatives-section"><div class="section-heading"><div><span class="eyebrow">MORE TO EXPLORE</span><h2>Other good matches</h2></div><label>Sort alternatives <select id="sort"><option value="rank">Recommended</option><option value="price">Lowest price</option><option value="spice">Mildest</option></select></label><span class="result-count" id="result-count"></span></div><div class="results-grid" id="results"></div></section>
+            <section id="catalog-match-section" hidden><h2>Ingredient explorer</h2>
+              <p class="form-note">Filter these matches by a listed ingredient. The menu cannot verify allergens or cross-contact.</p>
+              <div id="ingredient-options" class="quick-prompts"></div>
+            </section>
+            <div id="compare-tray" hidden><button id="compare-open" class="button-primary"></button> <button id="compare-clear" class="button-secondary">Clear</button></div>
+            <dialog class="auth-dialog" id="comparison" aria-labelledby="comparison-title">
+              <form method="dialog" class="dialog-close"><button aria-label="Close comparison">×</button></form>
+              <h2 id="comparison-title">Side by side</h2>
+              <div id="compare-grid"></div>
+              <p class="form-note">Demo data only. Ingredients may be incomplete. Allergy and cross-contact information is unknown.</p>
+            </dialog>
+            <p class="source-note">Sample dishes and kitchens are fictional demo content—not real restaurant or review data. Match scores are transparent estimates, not promises.</p>
+          </div>
+          <details class="tools"><summary>How matches work · Restaurant and menu evidence</summary>
           <section class="ai-pipeline-panel" aria-labelledby="pipeline-heading">
             <div class="section-heading"><div><span class="eyebrow">HOW TASTEAI DECIDES</span><h2 id="pipeline-heading">Grounded AI pipeline</h2></div><span id="ai-pipeline-mode" class="demo-chip">OFFLINE DEMO</span></div>
             <div id="ai-pipeline-status" class="pipeline-status" aria-live="polite">Checking deterministic parser, approved evidence retrieval, and optional AI providers…</div>
@@ -83,25 +132,19 @@
               <div id="rag-answer" class="feature-message" role="status" aria-live="polite" hidden></div>
             </section>
           </section>
-          <p class="search-message" id="search-message" role="status" aria-live="polite"></p>
-          <div class="results-shell" id="results-shell" hidden>
-            <section class="best-match-section"><span class="eyebrow">YOUR BEST MATCH</span><div id="best-result" aria-live="polite"></div></section>
-            <section class="alternatives-section"><div class="section-heading"><div><span class="eyebrow">MORE TO EXPLORE</span><h2>Other good matches</h2></div><span class="result-count" id="result-count"></span></div><div class="results-grid" id="results"></div></section>
-            <section id="catalog-match-section" hidden><div class="section-heading"><div><span class="eyebrow">DIRECT CATALOG MATCHES</span><h2>Dish name or ingredient matches</h2></div></div><p id="catalog-match-message" class="form-note"></p><div id="catalog-matches" class="results-grid"></div></section>
-            <p class="source-note">Sample dishes and kitchens are fictional demo content—not real restaurant or review data. Match scores are transparent estimates, not promises.</p>
-          </div>
+          </details>
         </section>
 
         <section class="view-panel" id="view-taste">
           <div class="page-heading"><span class="eyebrow">YOUR FOOD TWIN</span><h1>A taste of <em>you.</em></h1><p>Your profile learns as you eat. Tune any of these whenever your mood changes.</p></div>
           <form id="taste-form" class="taste-form"></form>
           <div class="preference-columns"><label>CUISINES YOU ENJOY<input id="cuisines-input" placeholder="Indian, Thai, Japanese" /></label><label>INGREDIENTS YOU LOVE<input id="liked-input" placeholder="chickpeas, ginger, smoky flavours" /></label><label>INGREDIENTS TO AVOID<input id="disliked-input" placeholder="Use for strong dislikes" /></label><label>DIETARY RESTRICTIONS<input id="diet-input" placeholder="vegetarian, no peanuts" /></label></div>
-          <button class="button-primary" id="save-taste" type="button">Save my taste</button><p class="inline-message" id="taste-message"></p>
-          <div class="memory-block"><div class="section-heading"><div><span class="eyebrow">LONG-TERM FOOD MEMORY</span><h2>What TasteAI remembers</h2></div></div><form id="memory-form" class="memory-form"><input id="memory-input" placeholder="e.g. Never recommend paneer" maxlength="500" /><button class="button-secondary">Remember this</button></form><div id="memories-list" class="memory-list"></div></div>
+          <button class="button-primary" id="save-taste" type="button">Save my taste</button><button class="button-secondary" id="reset-taste">Reset my taste</button><p class="inline-message" id="taste-message"></p>
+          <div class="memory-block"><div class="section-heading"><div><span class="eyebrow">LONG-TERM FOOD MEMORY</span><h2>What TasteAI remembers</h2></div></div><form id="memory-form" class="memory-form"><input id="memory-input" placeholder="e.g. Never recommend paneer" maxlength="500" /><button class="button-secondary">Remember this</button></form><button class="button-secondary" id="clear-conversations">Delete conversation memories</button><div id="memories-list" class="memory-list"></div></div>
         </section>
 
         <section class="view-panel" id="view-saved">
-          <div class="page-heading"><span class="eyebrow">YOUR LITTLE COLLECTION</span><h1>Saved for <em>later.</em></h1><p>Good things you want to come back to.</p></div><div class="results-grid" id="saved-list"></div>
+          <div class="page-heading"><span class="eyebrow">YOUR LITTLE COLLECTION</span><h1>Saved for <em>later.</em></h1><p>Saved dishes may no longer match your current restrictions.</p></div><div class="results-grid" id="saved-list"></div>
         </section>
         <section class="view-panel" id="view-history">
           <div class="page-heading"><span class="eyebrow">EVERY BITE TEACHES US</span><h1>Your food <em>story.</em></h1><p>Meals and feedback that help your Taste Twin get to know you.</p></div><div class="history-list" id="history-list"></div>
@@ -160,5 +203,7 @@
     </dialog>
     <div class="toast" id="toast" role="status"></div>
     <script src="/assets/app.js" defer></script>
+    <script src="/assets/setup.js" defer></script>
+    <script src="/assets/lab.js" defer></script>
   </body>
 </html>

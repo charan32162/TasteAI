@@ -29,6 +29,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    session_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     profile: Mapped["TasteProfile"] = relationship(back_populates="user", cascade="all, delete-orphan", uselist=False)

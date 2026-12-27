@@ -1,11 +1,18 @@
+// Retire credentials persisted by earlier versions.
+localStorage.removeItem("tasteai.token");
+localStorage.removeItem("tasteai.user");
+const comparison = new Map();
+let ingredient = "";
+let ranked = [];
 const state = {
-  token: localStorage.getItem("tasteai.token"),
-  user: JSON.parse(localStorage.getItem("tasteai.user") || "null"),
+  token: sessionStorage.getItem("tasteai.token"),
+  user: JSON.parse(sessionStorage.getItem("tasteai.user") || "null"),
   view: "discover",
   recommendations: [],
   guestTried: new Set(),
   guestHidden: new Set(),
   lastQuery: "",
+  similar: null,
   mode: "auto",
   searchVersion: 0,
   locationProvider: null
@@ -105,11 +112,15 @@ function requestBody(query = $("#search-input").value) {
     budget_max: activeBudget(),
     exploration: Number($("#explore-range").value) / 100,
     limit: 12,
+    pantry: $("#pantry").value.split(",").map(x => x.trim()).filter(Boolean),
+    meal: $("#meal").value || null,
+    cuisine: $("#cuisine").value || null,
+    similar_to: state.similar?.id || null,
     mode: state.mode
   };
 }
 
-function renderCard(item, interactive = signedIn(), bestMatch = false) {
+function renderCard(item, interactive = signedIn(), bestMatch = false, saved = false) {
   const score = Number.isFinite(item.match_percent) ? `
     <div class="match-score"><span>${escapeHtml(item.confidence_label || "taste estimate")}</span><strong>${item.match_percent}<small>%</small></strong></div>
     <div class="score-track"><span style="width:${Math.max(0, Math.min(100, item.match_percent))}%"></span></div>
@@ -122,7 +133,7 @@ function renderCard(item, interactive = signedIn(), bestMatch = false) {
   const feedbackTarget = item.evidence?.evidence_id
     ? `data-evidence-id="${escapeHtml(item.evidence.evidence_id)}"`
     : `data-id="${escapeHtml(item.dish_id)}"`;
-  const actions = interactive ? `
+  const actions = saved ? `<button class="button-secondary" data-unsave="${escapeHtml(item.dish_id)}">Remove from saved</button>` : interactive ? `
     <div class="card-actions">
       <button class="button-primary" data-action="tried" ${feedbackTarget}>I tried it</button>
       <button class="icon-action" data-action="save" ${feedbackTarget} aria-label="Save ${escapeHtml(item.name)}">♡</button>
@@ -142,11 +153,23 @@ function renderCard(item, interactive = signedIn(), bestMatch = false) {
       <div class="dish-topline"><span class="cuisine-tag">${escapeHtml(item.cuisine || (item.evidence ? "menu evidence" : ""))}</span><span class="dish-price">${item.price_inr == null ? "Price unknown" : `₹${escapeHtml(item.price_inr)}`}</span></div>
       <h3>${escapeHtml(item.name)}</h3><p class="restaurant-name">${escapeHtml(item.restaurant || "Demo Kitchen")}</p>
       <p class="dish-description">${escapeHtml(item.description)}</p>
-      <div class="diet-row">${item.evidence ? "Approved menu evidence" : `<span class="diet-dot ${item.vegetarian ? "veg" : "nonveg"}"></span>${item.vegetarian ? "Vegetarian" : "Non-vegetarian"}`}<span class="demo-chip">${item.evidence ? "EVIDENCE" : "DEMO"}</span></div>
+      <div class="diet-row">${item.evidence ? "Approved menu evidence" : typeof item.vegetarian !== "boolean" ? "Diet unknown" : `<span class="diet-dot ${item.vegetarian ? "veg" : "nonveg"}"></span>${item.vegetarian ? "Vegetarian" : "Non-vegetarian"}`}<span class="demo-chip">${item.evidence ? "EVIDENCE" : "DEMO"}</span></div>
       ${attributeTags ? `<div class="attribute-tags">${attributeTags}</div>` : ""}
+      ${item.pantry ? `<div class="coverage"><strong>${item.pantry.coverage}% of listed ingredients on hand</strong>
+        <progress value="${item.pantry.coverage}" max="100" aria-label="Ingredient coverage"></progress>
+        <p>Have · ${escapeHtml(item.pantry.available.join(", "))}</p>
+        <p>Missing · ${escapeHtml(item.pantry.missing.join(", ") || "No other tags listed")}</p></div>` : ""}
+      ${item.similarity ? `<p class="session-note">Similar to ${escapeHtml(item.similarity.reference)} · ${Math.round(100*item.similarity.score)}% similarity
+        ${item.similarity.shared.length ? " · Both list " + escapeHtml(item.similarity.shared.join(", ")) : ""}</p>` : ""}
       ${score}
       ${item.explanation?.summary ? `<p class="explanation-summary"><strong>Why this for you:</strong> ${escapeHtml(item.explanation.summary)}</p>` : ""}
       ${item.why?.length ? `<ul class="why-list">${item.why.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>` : ""}
+      <details class="dish-detail"><summary>Ingredients &amp; safety</summary>
+        <p>${escapeHtml(item.ingredients?.join(", ") || "Ingredients unknown")}</p>
+        <p>Allergens and cross-contact are unverified. Check with the kitchen.</p>
+      </details>
+      ${saved ? "" : `<label class="compare-label"><input type="checkbox" data-compare="${escapeHtml(item.dish_id)}" ${comparison.has(item.dish_id) ? "checked" : ""}/> Compare</label>`}
+      ${!saved && item.attributes?.dataset_metadata ? `<button class="text-button related" data-related="${escapeHtml(item.dish_id)}">Find similar dishes ↗</button>` : ""}
       ${actions}<p class="provenance">${escapeHtml(item.source_label || "fictional demo catalog")}${signedIn() ? "" : " · guest mode"}</p>
     </article>`;
 }
@@ -158,13 +181,19 @@ function renderRecommendations(items, clarification = null, scrollToResults = tr
   $("#result-count").textContent = `${visibleItems.length} ${visibleItems.length === 1 ? "option" : "options"}`;
   $("#best-result").innerHTML = visibleItems.length
     ? renderCard(visibleItems[0], signedIn(), true)
-    : `<div class="empty-result"><span>✳</span><h3>${clarification ? "I can't safely match that yet." : "No match just yet."}</h3><p>${escapeHtml(clarification || "Try a different craving or relax the budget and filters.")}</p></div>`;
+    : `<div class="empty-result"><span>✳</span><h3>${clarification?.startsWith("The lowest") ? "No match within budget." : clarification?.startsWith("No matching") ? "No matches found." : clarification ? "I can't safely match that yet." : "No match just yet."}</h3><p>${escapeHtml(clarification || "Try a different craving or relax the budget and filters.")}</p></div>`;
+  const alternatives = visibleItems.slice(1);
+  const sort = $("#sort").value;
+  if (sort !== "rank") {
+    const key = item => (sort === "price" ? item.price_inr : item.attributes?.spice) ?? Infinity;
+    alternatives.sort((a, b) => key(a) - key(b));
+  }
   $("#results").innerHTML = visibleItems.length > 1
-    ? visibleItems.slice(1).map((item) => renderCard(item)).join("")
+    ? alternatives.map((item) => renderCard(item)).join("")
     : "";
   $("#results").parentElement.hidden = visibleItems.length <= 1;
   if (scrollToResults) {
-    requestAnimationFrame(() => $(".best-match-section").scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => $("#results-shell").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" }));
   }
 }
 
@@ -184,24 +213,25 @@ function renderPipeline(pipeline) {
     : "The request could not enter the recommendation pipeline.";
 }
 
-function renderCatalogMatches(items, error = null) {
-  const section = $("#catalog-match-section");
-  section.hidden = !items.length && !error;
-  $("#catalog-match-message").textContent = error
-    ? `Direct catalog lookup unavailable: ${error}`
-    : items.length ? `${items.length} fictional catalog ${items.length === 1 ? "item matches" : "items match"} your text.`
-      : "";
-  $("#catalog-matches").innerHTML = items.map((item) => renderCard(item)).join("");
-}
-
 async function discover(query = "", scrollToResults = true) {
   const version = ++state.searchVersion;
   const body = requestBody(query);
   state.lastQuery = query;
+  $("#limits").replaceChildren();
+  $("#assistant-panel").open = false;
+  $("#assistant-panel").hidden = !query;
+  $("#assistant-answer").textContent = "";
   state.guestHidden.clear();
   $("#search-submit").disabled = true;
   $("#search-message").textContent = "Finding the best fit from the demo menu…";
-  $("#view-discover").classList.add("search-results-mode");
+  $("#view-discover").classList.toggle("search-results-mode", Boolean(query));
+  $("#results-shell").hidden = true;
+  $("#search-message").setAttribute("aria-busy", "true");
+  clearComparison();
+  ranked = [];
+  ingredient = "";
+  $("#refine").hidden = true;
+  $("#catalog-match-section").hidden = true;
   try {
     let result;
     try {
@@ -210,24 +240,32 @@ async function discover(query = "", scrollToResults = true) {
       if (error.status !== 401 || signedIn()) throw error;
       result = await api("/api/v1/food/search", { method: "POST", body: JSON.stringify(body) });
     }
-    let catalogMatches = [];
-    let catalogError = null;
-    if (query.trim()) {
-      try {
-        const params = new URLSearchParams({ query, limit: "100" });
-        catalogMatches = await api(`/api/v1/food/catalog?${params}`);
-      } catch (error) {
-        catalogError = error.message;
-      }
-    }
     if (version !== state.searchVersion) return;
     const unsupported = result.intent.unsupported_constraints?.length > 0;
     const clarification = unsupported
       ? `The demo menu can't verify ${result.intent.unsupported_constraints.join(", ")}. No options are shown for safety.`
       : result.clarification;
     renderPipeline(result.pipeline);
-    renderRecommendations(result.recommendations, clarification, scrollToResults);
-    renderCatalogMatches(catalogMatches, catalogError);
+    const intent = result.intent;
+    state.ceiling = intent.budget_max;
+    const tags = [intent.vegan ? "Vegan" : intent.vegetarian ? "Vegetarian" : "",
+      intent.budget_max != null ? "Up to ₹" + intent.budget_max : "",
+      intent.spice_level && intent.spice_level + " spice",
+      body.cuisine, (body.meal || intent.meal_type)?.replaceAll("_", " "),
+      ...new Set([...intent.avoid, ...intent.exclude_proteins].map(x => "No " + x)),
+      body.pantry.length ? "Pantry · " + body.pantry.join(", ") : "",
+      state.similar && "Similar to " + state.similar.name];
+    for (const label of tags.filter(Boolean)) {
+      const tag = document.createElement("span");
+      tag.textContent = label;
+      $("#limits").append(tag);
+    }
+    ranked = unsupported ? [] : result.recommendations;
+    $("#refine").hidden = !query;
+    $("#refine-note").textContent = "";
+    $("#refinement").value = "";
+    renderIngredients();
+    renderRecommendations(ranked, clarification, scrollToResults);
     $("#search-message").textContent = result.guest_mode
       ? "Guest discovery · search and compare without an account. Sign in only to save or build a persistent Taste Twin."
       : "Personalized with your saved Taste DNA and food history.";
@@ -240,7 +278,10 @@ async function discover(query = "", scrollToResults = true) {
     $("#results").parentElement.hidden = true;
     $("#search-message").textContent = "Search failed. Your request was not saved.";
   } finally {
-    if (version === state.searchVersion) $("#search-submit").disabled = false;
+    if (version === state.searchVersion) {
+      $("#search-submit").disabled = false;
+      $("#search-message").removeAttribute("aria-busy");
+    }
   }
 }
 
@@ -421,6 +462,7 @@ async function saveTasteProfile() {
   });
   $("#taste-message").textContent = "Your Taste DNA is up to date.";
   toast("Your taste profile is saved.");
+  await discover(state.lastQuery, false);
 }
 
 async function loadMemories() {
@@ -432,7 +474,7 @@ async function loadMemories() {
 
 async function loadSaved() {
   const items = await api("/api/v1/food/saved");
-  $("#saved-list").innerHTML = items.length ? items.map((item) => renderCard(item, true)).join("") : `<div class="empty-result"><span>♡</span><h3>Nothing saved yet.</h3><p>Tap the heart on a dish when something catches your eye.</p></div>`;
+  $("#saved-list").innerHTML = items.length ? items.map((item) => renderCard(item, true, false, true)).join("") : `<div class="empty-result"><span>♡</span><h3>Nothing saved yet.</h3><p>Tap the heart on a dish when something catches your eye.</p></div>`;
 }
 
 async function loadHistory() {
@@ -573,11 +615,12 @@ $("#review-form").addEventListener("submit", async (event) => {
 function signOut(showMessage = true) {
   state.token = null;
   state.user = null;
-  localStorage.removeItem("tasteai.token");
-  localStorage.removeItem("tasteai.user");
+  sessionStorage.removeItem("tasteai.token");
+  sessionStorage.removeItem("tasteai.user");
   updateAccount();
-  if (showMessage) toast("Signed out.");
-  if (state.view !== "discover") setView("discover");
+  // Discard every private view, form and outstanding response.
+  document.body.replaceChildren();
+  location.replace(location.pathname);
 }
 
 document.querySelectorAll(".nav-link").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
@@ -600,8 +643,9 @@ $("#auth-form").addEventListener("submit", async (event) => {
     const response = await api(`/api/v1/auth/${signup ? "register" : "login"}`, { method: "POST", body: JSON.stringify(payload) });
     state.token = response.access_token;
     state.user = response.user;
-    localStorage.setItem("tasteai.token", state.token);
-    localStorage.setItem("tasteai.user", JSON.stringify(state.user));
+    sessionStorage.setItem("tasteai.token", state.token);
+    sessionStorage.setItem("tasteai.user", JSON.stringify(state.user));
+    $("#auth-form").reset();
     $("#auth-dialog").close();
     updateAccount();
     if (state.view === "taste") await loadTasteProfile();
@@ -618,6 +662,7 @@ $("#auth-form").addEventListener("submit", async (event) => {
 $("#search-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const query = $("#search-input").value.trim();
+  state.similar = null;
   await discover(query);
 });
 
@@ -750,7 +795,7 @@ $("#explore-range").addEventListener("input", (event) => {
   $("#explore-value").textContent = value < 25 ? "Keep it familiar" : value < 70 ? "A little new" : "Surprise me";
 });
 $("#budget-input").addEventListener("change", () => {
-  if (state.lastQuery) discover(state.lastQuery);
+  discover($("#search-input").value.trim());
 });
 
 $("#results-shell").addEventListener("click", async (event) => {
@@ -767,6 +812,8 @@ $("#results-shell").addEventListener("click", async (event) => {
       toast("Noted for this browser session only. Sign in to keep food history.");
     } else {
       state.guestHidden.add(dishId);
+      comparison.delete(dishId);
+      updateTray();
       renderRecommendations(state.recommendations);
       toast("Hidden for this search session only.");
     }
@@ -821,9 +868,209 @@ $("#auth-dialog").addEventListener("click", (event) => {
 });
 $("#auth-dialog").addEventListener("close", () => $("#auth-message").textContent = "");
 
+
+function updateTray() {
+  $("#compare-tray").hidden = comparison.size === 0;
+  $("#compare-open").textContent = `Compare (${comparison.size}/3)`;
+}
+
+function clearComparison() {
+  comparison.clear();
+  document.querySelectorAll("[data-compare]").forEach(box => box.checked = false);
+  $("#compare-grid").replaceChildren();
+  $("#comparison").close();
+  updateTray();
+}
+
+$("#results-shell").addEventListener("change", event => {
+  const box = event.target.closest("[data-compare]");
+  if (!box) return;
+  const item = state.recommendations.find(dish => String(dish.dish_id) === box.dataset.compare);
+  if (!item) return;
+  if (box.checked && comparison.size >= 3) {
+    box.checked = false;
+    return toast("Choose up to three dishes. Uncheck one to swap.");
+  }
+  if (box.checked) comparison.set(item.dish_id, item);
+  else comparison.delete(item.dish_id);
+  updateTray();
+});
+
+$("#compare-clear").addEventListener("click", clearComparison);
+$("#compare-open").addEventListener("click", () => {
+  const rows = [
+    ["Dish", d => d.name],
+    ["Kitchen", d => d.restaurant],
+    ["Cuisine", d => d.cuisine],
+    ["Meal", d => d.attributes?.dataset_metadata?.meal_type?.replaceAll("_", " ")],
+    ["Budget", d => d.price_inr == null || !state.ceiling ? null : "₹" + (state.ceiling - d.price_inr) + " remaining"],
+    ["In pantry", d => d.pantry && d.pantry.coverage + "% of tags"],
+    ["Price", d => d.price_inr == null ? null : "₹" + d.price_inr],
+    ["Diet", d => typeof d.vegetarian !== "boolean" ? null : d.vegetarian ? "Vegetarian" : "Non-vegetarian"],
+    ["Match", d => d.match_percent == null ? null : d.match_percent + "%"],
+    ["Spice / 10", d => d.attributes?.spice],
+    ["Crunch / 10", d => d.attributes?.crunch],
+    ["Portion / 10", d => d.attributes?.portion_size],
+    ["Ingredients", d => d.ingredients?.join(", ")]
+  ];
+  const items = Array.from(comparison.values());
+  $("#compare-grid").innerHTML = "<table>" + rows.map(([label, value], i) => {
+    const cells = items.map(item => {
+      const text = escapeHtml(value(item) ?? "Unknown");
+      return i ? `<td>${text}</td>` : `<th scope="col">${text}</th>`;
+    });
+    return `<tr><th scope="row">${label}</th>${cells.join("")}</tr>`;
+  }).join("") + "</table>";
+  $("#comparison").showModal();
+});
+
+function renderIngredients() {
+  const choices = [...new Set(ranked.flatMap(dish => dish.ingredients || []))].sort();
+  $("#catalog-match-section").hidden = !choices.length;
+  $("#ingredient-options").innerHTML = ["", ...choices].map(value =>
+    `<button data-ingredient="${escapeHtml(value)}" aria-pressed="${ingredient === value}">${escapeHtml(value || "All matches")}</button>`
+  ).join("");
+}
+
+$("#ingredient-options").addEventListener("click", event => {
+  const button = event.target.closest("[data-ingredient]");
+  if (!button) return;
+  ingredient = button.dataset.ingredient;
+  clearComparison();
+  renderIngredients();
+  renderRecommendations(ranked.filter(item => !ingredient || item.ingredients?.includes(ingredient)));
+});
+
+$("#sort").addEventListener("change", () => renderRecommendations(state.recommendations, null, false));
+$("#restart").addEventListener("click", () => {
+  $("#search-form").reset();
+  $("#pantry-form").reset();
+  $("#kitchen").open = false;
+  state.similar = null;
+  $("#sort").value = "rank";
+  $("#explore-range").value = 30;
+  $("#explore-value").textContent = "A little new";
+  state.mode = "auto";
+  discover("", false);
+  $("#search-input").focus();
+});
+
+$("#refine").addEventListener("submit", event => {
+  event.preventDefault();
+  const combined = state.lastQuery + ", " + $("#refinement").value.trim();
+  if (combined.length > 500) {
+    $("#refine-note").textContent = "Combined searches can use up to 500 characters. Shorten your request.";
+    return;
+  }
+  $("#search-input").value = combined;
+  state.mode = "auto";
+  discover(combined);
+});
+
+$("#saved-list").addEventListener("click", async event => {
+  const button = event.target.closest("[data-unsave]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api("/api/v1/food/saved/" + encodeURIComponent(button.dataset.unsave), {method: "DELETE"});
+    await loadSaved();
+    toast("Removed from saved foods.");
+  } catch (error) {
+    button.disabled = false;
+    toast(error.message);
+  }
+});
+
+$("#reset-taste").addEventListener("click", async () => {
+  if (!confirm("Reset taste scores, cuisines and liked or disliked ingredients? Dietary restrictions, memories and activity will stay.")) return;
+  try {
+    await api("/api/v1/users/me/taste-profile", {method: "DELETE"});
+    await loadTasteProfile();
+    await discover(state.lastQuery, false);
+    toast("Taste profile reset.");
+  } catch (error) { toast(error.message); }
+});
+
 updateAccount();
 refreshLocationProvider().catch((error) => {
   $("#location-message").textContent = `Location provider status is unavailable: ${error.message}`;
 });
 refreshRagStatus();
 discover("", false);
+
+$("#clear-conversations").addEventListener("click", async () => {
+  if (!confirm("Delete all conversation memories? Explicit food memories will stay.")) return;
+  try {
+    await api("/api/v1/agent/history", {method: "DELETE"});
+    await loadMemories();
+    await discover(state.lastQuery, false);
+    toast("Conversation memories deleted.");
+  } catch (error) { toast(error.message); }
+});
+
+$("#why-best").addEventListener("click", () => {
+  const pick = state.recommendations[0];
+  $("#refine-note").textContent = pick
+    ? [pick.name, ...(pick.why || []), pick.source_label].join(" · ")
+    : "There is no eligible recommendation to explain.";
+});
+
+$("#ask-assistant").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const version = state.searchVersion;
+  const output = $("#assistant-answer");
+  button.disabled = true;
+  output.textContent = "Checking approved menu evidence…";
+  try {
+    const data = await api("/api/v1/agent/chat", {
+      method: "POST", body: JSON.stringify(requestBody(state.lastQuery))
+    });
+    if (version !== state.searchVersion) return;
+    const evidence = data.grounded_menu_evidence;
+    output.textContent = [evidence.answer,
+      ...evidence.citations.map(c => "Evidence " + c.evidence_id),
+      data.memory_recorded ? "Preference saved in food memory." : ""
+    ].join(" ");
+  } catch (error) {
+    if (version === state.searchVersion) output.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("#pantry-form").addEventListener("submit", event => {
+  event.preventDefault();
+  state.similar = null;
+  discover($("#search-input").value.trim());
+});
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-related]");
+  if (!button) return;
+  const pick = state.recommendations.find(item => item.dish_id === button.dataset.related);
+  if (!pick) return;
+  state.similar = {id: pick.dish_id, name: pick.name};
+  discover(state.lastQuery);
+});
+api("/api/v1/food/facets").then(data => {
+  for (const cuisine of data.cuisines) $("#cuisine").add(new Option(cuisine, cuisine));
+  const input = $("#pantry");
+  function suggest() {
+    const values = input.value.split(",").map(x => x.trim().toLowerCase());
+    const prefix = values.pop();
+    const tags = data.ingredients.filter(tag => !values.includes(tag) && (prefix
+      ? tag.startsWith(prefix) : ["rice", "lentils", "ginger", "coconut", "paneer", "chicken"].includes(tag)));
+    $("#pantry-tags").replaceChildren(...tags.slice(0, 6).map(tag => {
+      const button = document.createElement("button");
+      button.textContent = "+ " + tag;
+      button.onclick = () => {
+        input.value = [...values.filter(Boolean), tag, ""].join(", ");
+        suggest();
+        input.focus();
+      };
+      return button;
+    }));
+  }
+  input.addEventListener("input", suggest);
+  $("#pantry-form").addEventListener("reset", () => setTimeout(suggest, 0));
+  suggest();
+}).catch(() => { $("#cuisine").disabled = true; });

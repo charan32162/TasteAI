@@ -46,6 +46,116 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_original_dish_name_survives_refinement(self):
+        path = "/api/v1/food/search"
+        for query in ("Hyderabadi Chicken Dum Biryani", "Hyderabadi Chicken Dum Biryani, under 400"):
+            rows = self.client.post(path, json={"query": query}).json()["recommendations"]
+            self.assertEqual([r["name"] for r in rows], ["Hyderabadi Chicken Dum Biryani"])
+        out = self.client.post(path, json={"query": "unobtainium under 300"}).json()
+        self.assertEqual(out["recommendations"], [])
+        self.assertIn("No matching dish", out["clarification"])
+        blocked = self.client.post(path, json={"query": "Hyderabadi Chicken Dum Biryani, no chicken"}).json()
+        self.assertEqual(blocked["recommendations"], [])
+
+    def test_password_rotation_revocation_and_scoped_closure(self):
+        headers = self.register()
+        other = self.register("second@example.test")
+        path = "/api/v1/users/me"
+        login = "/api/v1/auth/login"
+        credentials = {"email": "taster@example.test", "password": "TastyFood!123"}
+        original = self.client.get(path, headers=headers).json()["id"]
+        self.assertEqual(self.client.post(path + "/close", headers=headers,
+                                          json={"current_password": "wrong"}).status_code, 403)
+        result = self.client.post(path + "/password", headers=headers,
+                                  json={"current_password": credentials["password"], "new_password": "Different!123"})
+        self.assertEqual(result.status_code, 204)
+        self.assertEqual(self.client.get(path, headers=headers).status_code, 401)
+        self.assertEqual(self.client.post(login, json=credentials).status_code, 401)
+        credentials["password"] = "Different!123"
+
+        def sign_in():
+            result = self.client.post(login, json=credentials)
+            self.assertIn("no-store", result.headers["Cache-Control"])
+            return {"Authorization": "Bearer " + result.json()["access_token"]}
+
+        current = sign_in()
+        self.assertEqual(self.client.post(path + "/sign-out-all", headers=current).status_code, 204)
+        self.assertEqual(self.client.get(path, headers=current).status_code, 401)
+        current = sign_in()
+        self.client.post("/api/v1/food/feedback", headers=current, json={"action": "save", "dish_id": "dish-0001"})
+        self.assertEqual(self.client.post(path + "/close", headers=current,
+                                          json={"current_password": credentials["password"]}).status_code, 204)
+        self.assertEqual(self.client.get(path, headers=current).status_code, 401)
+        self.assertEqual(self.client.get(path, headers=other).status_code, 200)
+        self.assertEqual(self.client.post(login, json=credentials).status_code, 401)
+        from tasteai.models import TasteProfile, FoodMemory, FoodEvent, User
+        with TestSession() as db:
+            self.assertEqual(db.get(User, original).password_hash, "disabled")
+            for model in (TasteProfile, FoodMemory, FoodEvent):
+                self.assertFalse(db.query(model).filter_by(user_id=original).count())
+        replacement = self.register()
+        self.assertNotEqual(self.client.get(path, headers=replacement).json()["id"], original)
+
+    def test_pantry_and_similarity_only_rerank_eligible_dishes(self):
+        payload = {"pantry": [" Rice ", "rice", "ginger"], "query": "vegetarian under 250"}
+        path = "/api/v1/food/search"
+        first = self.client.post(path, json=payload).json()["recommendations"]
+        self.assertTrue(first)
+        coverage = [row["pantry"]["coverage"] for row in first]
+        self.assertEqual(coverage, sorted(coverage, reverse=True))
+        seed = first[0]["dish_id"]
+        payload["similar_to"] = seed
+        second = self.client.post(path, json=payload).json()["recommendations"]
+        self.assertTrue(second)
+        for row in second:
+            self.assertNotEqual(row["dish_id"], seed)
+            self.assertTrue(row["vegetarian"])
+            self.assertLessEqual(row["price_inr"], 250)
+            self.assertTrue(row["pantry"]["available"])
+            self.assertGreaterEqual(row["similarity"]["score"], 0)
+        headers = self.register()
+        self.client.patch("/api/v1/users/me/taste-profile", headers=headers,
+                          json={"dietary_restrictions": ["allergen verification required"]})
+        self.assertEqual(self.client.post(path, json=payload, headers=headers).json()["recommendations"], [])
+
+    def test_pantry_validation_and_cuisine(self):
+        path = "/api/v1/food/search"
+        for invalid in [[""], ["x"] * 31, ["x" * 81]]:
+            self.assertEqual(self.client.post(path, json={"pantry": invalid}).status_code, 422)
+        self.assertEqual(self.client.post(path, json={"similar_to": "dish-9999"}).status_code, 404)
+        rows = self.client.post(path, json={"cuisine": "Andhra", "meal": "breakfast"}).json()["recommendations"]
+        self.assertTrue(rows)
+        self.assertTrue(all(row["cuisine"] == "Andhra" and
+                            row["attributes"]["dataset_metadata"]["meal_type"] == "breakfast" for row in rows))
+
+    def test_budget_gap_preserves_requested_dish(self):
+        result = self.client.post('/api/v1/food/search', json={'query': 'spicy chicken biryani under ₹300'}).json()
+        self.assertEqual(result['recommendations'], [])
+        self.assertIn('₹320', result['clarification'])
+
+    def test_scoped_controls_and_readiness(self):
+        a, b = self.register(), self.register("second@example.test")
+        self.assertEqual(self.client.get("/api/v1/ready").status_code, 200)
+        profile = "/api/v1/users/me/taste-profile"
+        saved = "/api/v1/food/saved"
+        for headers in [a, b]:
+            self.assertEqual(self.client.patch(profile, headers=headers, json={
+                "preferred_cuisines": ["Andhra"], "dietary_restrictions": ["vegan"]
+            }).status_code, 200)
+            for _ in range(2):
+                self.assertEqual(self.client.post("/api/v1/food/feedback", headers=headers, json={
+                    "dish_id": "dish-0001", "action": "save"
+                }).status_code, 200)
+        for path in [profile, saved + "/dish-0001", "/api/v1/agent/history"]:
+            self.assertIn(self.client.delete(path).status_code, (401, 403))
+            self.assertEqual(self.client.delete(path, headers=a).status_code, 204)
+        self.assertEqual(self.client.get(saved, headers=a).json(), [])
+        self.assertEqual(len(self.client.get(saved, headers=b).json()), 1)
+        reset = self.client.get(profile, headers=a).json()
+        self.assertEqual(reset["preferred_cuisines"], [])
+        self.assertEqual(reset["dietary_restrictions"], ["vegan"])
+        self.assertEqual(self.client.get(profile, headers=b).json()["preferred_cuisines"], ["Andhra"])
+
     def test_request_rate_limiter_is_bounded_and_reports_retry_state(self):
         limiter = RequestRateLimiter(limit=1, window_seconds=60, max_clients=1)
         allowed, remaining = limiter.check("client")
@@ -391,7 +501,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(privacy.status_code, 200)
         self.assertIn("Privacy Policy — TasteAI", privacy.text)
         self.assertIn("area search", privacy.text)
-        self.assertIn("does not provide self-service deletion for accounts or menu photos", privacy.text)
+        self.assertIn("Account closure disables login, replaces the account name and email", privacy.text)
         self.assertIn("2200032162cseh@gmail.com", privacy.text)
 
     def test_httpx_request_logs_do_not_record_location_query_urls(self):
@@ -617,6 +727,9 @@ class ApiTests(unittest.TestCase):
             )
             self.assertEqual(natural_budget.status_code, 200, natural_budget.text)
             self.assertTrue(natural_budget.json()["insufficient_evidence"])
+            blocked = self.client.post("/api/v1/rag/query", json={"query": "Chicken Biryani without nuts"})
+            self.assertEqual(blocked.json()["results"], [])
+            self.assertIsNone(self.client.get("/api/v1/food/history", headers=auth).json()[0]["dish_id"])
             llm_contexts = []
             class MockGroundedLLM:
                 def generate_structured(self, **kwargs):

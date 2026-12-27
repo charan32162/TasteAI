@@ -10,3 +10,4 @@ tasteai/data/*.db
 tasteai/.venv/
 *.sqlite
 *.sqlite3
+.tasteai-demo/

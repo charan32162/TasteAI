@@ -1,0 +1,1 @@
+Guest search, authenticated taste profiles, feedback, memory, group ranking, chat, approved evidence RAG, menu upload review and optional places adapters already exist. The bundled 1,000 synthetic dishes map to a single demo kitchen.

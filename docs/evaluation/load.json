@@ -1,0 +1,74 @@
+{
+  "platform": "Linux",
+  "machine": "x86_64",
+  "python": "3.12.16",
+  "cpu_count_visible": 9,
+  "backend": "temporary SQLite, ASGITransport",
+  "catalog_size": 1000,
+  "startup_ms": 251.85,
+  "warmup_per_scenario": 4,
+  "queries": [
+    "vegetarian dinner under 250",
+    "chicken biryani under 400",
+    "surprise me",
+    "no garlic under 180"
+  ],
+  "scenarios": [
+    {
+      "mode": "guest",
+      "concurrency": 1,
+      "requests": 32,
+      "status_counts": {
+        "200": 32
+      },
+      "failure_rate": 0.0,
+      "throughput_rps": 16.52,
+      "process_peak_mib": 94.96,
+      "p50_ms": 50.01,
+      "p95_ms": 147.77,
+      "p99_ms": 148.81
+    },
+    {
+      "mode": "guest",
+      "concurrency": 4,
+      "requests": 32,
+      "status_counts": {
+        "200": 32
+      },
+      "failure_rate": 0.0,
+      "throughput_rps": 9.68,
+      "process_peak_mib": 105.09,
+      "p50_ms": 412.03,
+      "p95_ms": 576.38,
+      "p99_ms": 582.31
+    },
+    {
+      "mode": "personalized",
+      "concurrency": 1,
+      "requests": 32,
+      "status_counts": {
+        "200": 32
+      },
+      "failure_rate": 0.0,
+      "throughput_rps": 13.63,
+      "process_peak_mib": 105.21,
+      "p50_ms": 55.36,
+      "p95_ms": 176.46,
+      "p99_ms": 213.15
+    },
+    {
+      "mode": "personalized",
+      "concurrency": 4,
+      "requests": 32,
+      "status_counts": {
+        "200": 32
+      },
+      "failure_rate": 0.0,
+      "throughput_rps": 9.2,
+      "process_peak_mib": 106.96,
+      "p50_ms": 424.99,
+      "p95_ms": 610.73,
+      "p99_ms": 672.82
+    }
+  ]
+}
