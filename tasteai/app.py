@@ -16,7 +16,8 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as PathParam, Query, Request, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import inspect, select
+from sqlalchemy import delete, inspect, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -207,8 +208,14 @@ def seed_catalog(db: Session) -> None:
         if db.get(Restaurant, item.id) is None:
             db.add(Restaurant(id=item.id, name=item.name, city=item.city, source_label=provider.source_label, is_fictional_demo=True))
     db.flush()
-    for item in provider.dishes():
-        existing = db.get(Dish, item.id)
+    dishes = provider.dishes()
+    existing_by_id = {}
+    # Keep parameter counts below older SQLite limits.
+    for start in range(0, len(dishes), 500):
+        ids = [item.id for item in dishes[start:start + 500]]
+        existing_by_id.update((d.id, d) for d in db.scalars(select(Dish).where(Dish.id.in_(ids))))
+    for item in dishes:
+        existing = existing_by_id.get(item.id)
         if existing is None:
             db.add(Dish(
                 id=item.id,
@@ -547,6 +554,16 @@ def terms_of_use():
 @app.get("/privacy", include_in_schema=False)
 def privacy_policy():
     return FileResponse(WEB_DIR / "privacy.html")
+
+
+@app.get("/api/v1/ready")
+def readiness(db: Session = Depends(get_db)):
+    try:
+        if db.scalar(select(Dish.id).limit(1)) is not None:
+            return {"status": "ready"}
+    except SQLAlchemyError:
+        logger.warning("Catalog readiness check failed")
+    raise HTTPException(status_code=503, detail="Catalog unavailable")
 
 
 @app.get("/api/v1/health")
@@ -1466,11 +1483,37 @@ def event_history(db: Session, user_id: int, kind: str | None = None) -> list[Fo
     return list(db.scalars(query.order_by(FoodEvent.created_at.desc()).limit(100)).unique())
 
 
+@app.delete("/api/v1/food/saved/{dish_id}", status_code=204)
+def unsave_dish(dish_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    db.execute(delete(FoodEvent).where(
+        FoodEvent.user_id == user.id, FoodEvent.kind == "save", FoodEvent.dish_id == dish_id
+    ))
+    db.commit()
+
+
+@app.delete("/api/v1/users/me/taste-profile", status_code=204)
+def reset_preferences(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    # Keep explicit dietary restrictions, memories and activity separate.
+    profile = ensure_profile(db, user.id)
+    profile.features = DEFAULT_FEATURES.copy()
+    profile.feature_provenance = {}
+    profile.preferred_cuisines = []
+    profile.liked_ingredients = []
+    profile.disliked_ingredients = []
+    db.commit()
+
+
+@app.delete("/api/v1/agent/history", status_code=204)
+def clear_conversation_memory(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    db.execute(delete(FoodMemory).where(FoodMemory.user_id == user.id, FoodMemory.kind == "conversation"))
+    db.commit()
+
+
 @app.get("/api/v1/food/history")
 def food_history(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return [{
         "id": event.id, "action": event.kind, "rating": event.rating, "note": event.note,
-        "created_at": event.created_at, "dish_id": event.dish_id, "dish_name": event.dish.name,
+        "created_at": event.created_at, "dish_id": event.dish_id, "dish_name": event.dish.name if event.dish else None, "evidence_id": event.evidence_id,
     } for event in event_history(db, user.id)]
 
 
@@ -1479,12 +1522,13 @@ def saved_food(db: Session = Depends(get_db), user: User = Depends(current_user)
     seen = set()
     result = []
     for event in event_history(db, user.id, "save"):
-        if event.dish_id not in seen:
+        if event.dish is not None and event.dish_id not in seen:
             seen.add(event.dish_id)
             result.append({
                 "dish_id": event.dish.id, "name": event.dish.name, "cuisine": event.dish.cuisine,
                 "price_inr": event.dish.price_inr, "restaurant": event.dish.restaurant.name,
-                "source_label": event.dish.source_label,
+                "source_label": event.dish.source_label, "vegetarian": event.dish.vegetarian,
+                "ingredients": event.dish.ingredients, "attributes": event.dish.attributes,
             })
     return result
 

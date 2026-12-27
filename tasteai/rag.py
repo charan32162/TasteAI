@@ -13,8 +13,8 @@ import math
 import re
 import threading
 import time
-from collections import defaultdict, deque
-from dataclasses import dataclass
+from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, replace
 from datetime import timezone
 from decimal import Decimal
 
@@ -207,6 +207,68 @@ def delete_evidence_chunks(db: Session, evidence_id: int) -> int:
     return result.rowcount or 0
 
 
+# Conservative search aliases only. Never use these to infer food safety.
+_ALIASES = {
+    "biriyani": "biryani", "briyani": "biryani", "biriani": "biryani",
+    "dosai": "dosa", "idly": "idli", "sambhar": "sambar", "dhal": "dal",
+    "daal": "dal", "chili": "chilli", "chiles": "chilli", "yoghurt": "yogurt",
+    "curd": "yogurt", "murgh": "chicken", "kodi": "chicken", "aloo": "potato",
+    "bhindi": "okra", "brinjal": "eggplant", "baingan": "eggplant",
+    "shrimp": "prawns", "prawn": "prawns", "chana": "chickpeas",
+}
+
+
+def _terms(text: str) -> list[str]:
+    return [_ALIASES.get(token, token) for token in _tokens(text)]
+
+
+class MenuBM25:
+    """Short field-aware BM25 index over eligible items only."""
+
+    def __init__(self, items: list[tuple[str, str]]):
+        self.titles = []
+        self.counts = []
+        self.lengths = []
+        frequencies = Counter()
+        for name, details in items:
+            title = tuple(_terms(name))
+            self.titles.append(title)
+            counts = Counter([*title, *title, *_terms(details)])
+            self.counts.append(counts)
+            self.lengths.append(sum(counts.values()))
+            frequencies.update(counts.keys())
+        self.average = sum(self.lengths) / max(1, len(items)) or 1
+        self.idf = {term: math.log1p((len(items) - count + .5) / (count + .5))
+                    for term, count in frequencies.items()}
+
+    def score(self, query: str) -> list[float]:
+        terms = tuple(_terms(query))
+        unique = set(terms)
+        scores = []
+        for title, counts, length in zip(self.titles, self.counts, self.lengths):
+            norm = 1.2 * (.25 + .75 * length / self.average)
+            raw = sum(self.idf[t] * counts[t] * 2.2 / (counts[t] + norm)
+                      for t in sorted(unique.intersection(counts)))
+            # Map to the existing bounded score contract. Prefer exact names.
+            scores.append(1.0 if title and title == terms else raw / (1 + raw))
+        return scores
+
+
+def reciprocal_rank_fusion(*channels: list[float]) -> list[float]:
+    """Normalized RRF with equal ranks for ties and no credit for missing hits."""
+    fused = [0.0] * len(channels[0])
+    for scores in channels:
+        previous = None
+        for position, index in enumerate(sorted(range(len(scores)), key=scores.__getitem__, reverse=True), 1):
+            if scores[index] <= 0:
+                break
+            if scores[index] != previous:
+                rank = position
+                previous = scores[index]
+            fused[index] += 61 / (60 + rank) / len(channels)
+    return fused
+
+
 def search_rag_context(
     db: Session,
     query: str,
@@ -223,8 +285,10 @@ def search_rag_context(
     if budget_max is not None and (not isinstance(budget_max, Decimal) or not budget_max.is_finite() or budget_max <= 0):
         raise RagError("Budget must be a positive decimal amount.")
     embedder = embedding_provider or HashEmbeddingProvider()
-    query_vector = embedder.embed_text(query)
-    _validate_vector(query_vector)
+    local_hash = isinstance(embedder, HashEmbeddingProvider)
+    query_vector = [] if local_hash else embedder.embed_text(query)
+    if not local_hash:
+        _validate_vector(query_vector)
     query_tokens = set(_tokens(query))
     if not query_tokens:
         return []
@@ -236,6 +300,8 @@ def search_rag_context(
     all_approved = list(rows.values())
     conflicts = _conflicting_prices(all_approved, utc_now())
     results: list[RetrievedEvidence] = []
+    eligible = []
+    fields = []
     for chunk in chunks:
         source_row = rows.get(chunk.evidence_id)
         if source_row is None:
@@ -255,20 +321,24 @@ def search_rag_context(
         conflict_key = (source.restaurant_identity_id, evidence.normalized_name, evidence.normalized_variant)
         if conflict_key in conflicts:
             continue
-        content_tokens = set(_tokens(chunk.content))
-        lexical = len(query_tokens & content_tokens) / math.sqrt(max(1, len(query_tokens) * len(content_tokens)))
+        identity = db.get(RestaurantIdentity, source.restaurant_identity_id)
+        if identity is None or source.restaurant_identity_id != chunk.restaurant_identity_id:
+            continue
+        eligible.append((chunk, evidence, document, source, identity))
+        details = (identity.name, evidence.variant, evidence.category, (evidence.description or "")[:500])
+        fields.append((evidence.name, " ".join(part for part in details if part)))
+
+    lexical_scores = MenuBM25(fields).score(query)
+    for (chunk, evidence, document, source, identity), lexical in zip(eligible, lexical_scores):
         vector_score = (
             _cosine(query_vector, chunk.embedding)
-            if chunk.embedding_model == embedder.model and chunk.embedding_dimension == len(query_vector)
+            if not local_hash and chunk.embedding_model == embedder.model and chunk.embedding_dimension == len(query_vector)
             else 0.0
         )
-        if lexical == 0 and vector_score < 0.2:
+        if lexical == 0 and (local_hash or vector_score < 0.2):
             continue
         evidence_quality = EVIDENCE_STATE_SCORE.get(evidence.evidence_state, 0.0) * CONFIDENCE_SCORE.get(evidence.confidence, 0.0)
         freshness = _freshness_score(document, source, utc_now())
-        identity = db.get(RestaurantIdentity, source.restaurant_identity_id)
-        if identity is None:
-            continue
         results.append(RetrievedEvidence(
             chunk_id=chunk.id,
             evidence_id=evidence.id,
@@ -290,7 +360,10 @@ def search_rag_context(
             vector_score=round(vector_score, 6),
             evidence_quality_score=round(evidence_quality, 6),
             freshness_score=round(freshness, 6),
-            score=round(0.40 * lexical + 0.30 * max(0.0, vector_score) + 0.20 * evidence_quality + 0.10 * freshness, 6),
+            score=round(
+                (0.70 * lexical if local_hash else 0.40 * lexical + 0.30 * max(0.0, vector_score))
+                + 0.20 * evidence_quality + 0.10 * freshness, 6
+            ),
             content=chunk.content,
             retrieval_method=(
                 "hybrid_semantic_and_lexical"
@@ -311,6 +384,12 @@ def search_rag_context(
             embedding_model=chunk.embedding_model,
             embedding_dimension=chunk.embedding_dimension or 0,
         ))
+    # Local hashes encode lexical features and collide. Never count them
+    # as a second independent vote. Preserve calibrated single-hit scores.
+    if len(results) > 1 and not local_hash and any(r.vector_score > 0 for r in results):
+        fused = reciprocal_rank_fusion([r.lexical_score for r in results], [r.vector_score for r in results])
+        results = [replace(r, score=round(.7 * r.score + .3 * agreement, 6))
+                   for r, agreement in zip(results, fused)]
     results.sort(key=lambda result: (-result.score, result.evidence_id))
     return results[:limit]
 

@@ -46,6 +46,29 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_scoped_controls_and_readiness(self):
+        a, b = self.register(), self.register("second@example.test")
+        self.assertEqual(self.client.get("/api/v1/ready").status_code, 200)
+        profile = "/api/v1/users/me/taste-profile"
+        saved = "/api/v1/food/saved"
+        for headers in [a, b]:
+            self.assertEqual(self.client.patch(profile, headers=headers, json={
+                "preferred_cuisines": ["Andhra"], "dietary_restrictions": ["vegan"]
+            }).status_code, 200)
+            for _ in range(2):
+                self.assertEqual(self.client.post("/api/v1/food/feedback", headers=headers, json={
+                    "dish_id": "dish-0001", "action": "save"
+                }).status_code, 200)
+        for path in [profile, saved + "/dish-0001", "/api/v1/agent/history"]:
+            self.assertIn(self.client.delete(path).status_code, (401, 403))
+            self.assertEqual(self.client.delete(path, headers=a).status_code, 204)
+        self.assertEqual(self.client.get(saved, headers=a).json(), [])
+        self.assertEqual(len(self.client.get(saved, headers=b).json()), 1)
+        reset = self.client.get(profile, headers=a).json()
+        self.assertEqual(reset["preferred_cuisines"], [])
+        self.assertEqual(reset["dietary_restrictions"], ["vegan"])
+        self.assertEqual(self.client.get(profile, headers=b).json()["preferred_cuisines"], ["Andhra"])
+
     def test_request_rate_limiter_is_bounded_and_reports_retry_state(self):
         limiter = RequestRateLimiter(limit=1, window_seconds=60, max_clients=1)
         allowed, remaining = limiter.check("client")

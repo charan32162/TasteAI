@@ -1,0 +1,83 @@
+{
+  "dataset_sha256": "a14b7823a791e7f32f724b9b6069867915495354c552da4af2bb83cb2328a8ff",
+  "cases": 107,
+  "dishes": 1000,
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "model": "tasteai-hash-256-v1",
+  "combined_index_ms": 80.23,
+  "labels": "synthetic-v1",
+  "unexecuted": [
+    "semantic embeddings",
+    "cross-encoder"
+  ],
+  "results": {
+    "baseline": {
+      "empty_accuracy": 0,
+      "hit": 0.97059,
+      "mrr": 0.96078,
+      "ndcg@10": 0.95706,
+      "ndcg@5": 0.95789,
+      "precision@10": 0.2598,
+      "precision@5": 0.33922,
+      "recall@10": 0.85746,
+      "recall@5": 0.81483,
+      "p50_ms": 1.373,
+      "p95_ms": 2.569
+    },
+    "bm25": {
+      "empty_accuracy": 1,
+      "hit": 1,
+      "mrr": 0.9951,
+      "ndcg@10": 0.98364,
+      "ndcg@5": 0.98324,
+      "precision@10": 0.25882,
+      "precision@5": 0.33725,
+      "recall@10": 0.88308,
+      "recall@5": 0.84296,
+      "p50_ms": 0.801,
+      "p95_ms": 1.009
+    },
+    "bm25_hash": {
+      "empty_accuracy": 1,
+      "hit": 1,
+      "mrr": 0.9902,
+      "ndcg@10": 0.9813,
+      "ndcg@5": 0.98287,
+      "precision@10": 0.25686,
+      "precision@5": 0.33922,
+      "recall@10": 0.88395,
+      "recall@5": 0.84399,
+      "p50_ms": 1.944,
+      "p95_ms": 2.892
+    },
+    "rrf_hash": {
+      "empty_accuracy": 1,
+      "hit": 1,
+      "mrr": 0.98284,
+      "ndcg@10": 0.9782,
+      "ndcg@5": 0.97819,
+      "precision@10": 0.26078,
+      "precision@5": 0.34118,
+      "recall@10": 0.88494,
+      "recall@5": 0.84486,
+      "p50_ms": 2.305,
+      "p95_ms": 3.686
+    }
+  },
+  "misses_at_10": {
+    "baseline": [
+      "idly",
+      "masala dosai",
+      "sambhar idly",
+      "quasar",
+      "xyzzy",
+      "antimatter",
+      "unobtainium",
+      "tachyon"
+    ],
+    "bm25": [],
+    "bm25_hash": [],
+    "rrf_hash": []
+  }
+}

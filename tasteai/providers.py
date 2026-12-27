@@ -161,6 +161,8 @@ def _indian_demo_dishes() -> tuple[DemoDish, ...]:
             attributes={
                 "spice": _SPICE_SCORES[row["spice_level"]],
                 "dataset_metadata": row.copy(),
+                "allergen_coverage": "unknown",
+                "ingredient_coverage": "partial",
             },
         ))
     return tuple(dishes)
