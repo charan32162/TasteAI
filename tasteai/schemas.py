@@ -58,6 +58,18 @@ class FoodSearchRequest(BaseModel):
     limit: int = Field(default=10, ge=1, le=50)
     mode: str = Field(default="auto", max_length=20)
 
+    pantry: list[str] = Field(default_factory=list, max_length=30)
+    similar_to: str | None = Field(default=None, pattern=r"^dish-[0-9]{4}$")
+    cuisine: str | None = Field(default=None, min_length=1, max_length=80)
+    meal: str | None = Field(default=None, pattern="^(breakfast|main_course|snack|dessert|side_dish|beverage)$")
+
+    @field_validator("pantry")
+    @classmethod
+    def clean_pantry(cls, value):
+        if any(not tag.strip() or len(tag) > 80 for tag in value):
+            raise ValueError("Use 1 to 80 characters per ingredient.")
+        return list(dict.fromkeys(tag.strip().casefold() for tag in value))
+
     @field_validator("mode")
     @classmethod
     def validate_mode(cls, value: str) -> str:

@@ -46,6 +46,38 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_pantry_and_similarity_only_rerank_eligible_dishes(self):
+        payload = {"pantry": [" Rice ", "rice", "ginger"], "query": "vegetarian under 250"}
+        path = "/api/v1/food/search"
+        first = self.client.post(path, json=payload).json()["recommendations"]
+        self.assertTrue(first)
+        coverage = [row["pantry"]["coverage"] for row in first]
+        self.assertEqual(coverage, sorted(coverage, reverse=True))
+        seed = first[0]["dish_id"]
+        payload["similar_to"] = seed
+        second = self.client.post(path, json=payload).json()["recommendations"]
+        self.assertTrue(second)
+        for row in second:
+            self.assertNotEqual(row["dish_id"], seed)
+            self.assertTrue(row["vegetarian"])
+            self.assertLessEqual(row["price_inr"], 250)
+            self.assertTrue(row["pantry"]["available"])
+            self.assertGreaterEqual(row["similarity"]["score"], 0)
+        headers = self.register()
+        self.client.patch("/api/v1/users/me/taste-profile", headers=headers,
+                          json={"dietary_restrictions": ["allergen verification required"]})
+        self.assertEqual(self.client.post(path, json=payload, headers=headers).json()["recommendations"], [])
+
+    def test_pantry_validation_and_cuisine(self):
+        path = "/api/v1/food/search"
+        for invalid in [[""], ["x"] * 31, ["x" * 81]]:
+            self.assertEqual(self.client.post(path, json={"pantry": invalid}).status_code, 422)
+        self.assertEqual(self.client.post(path, json={"similar_to": "dish-9999"}).status_code, 404)
+        rows = self.client.post(path, json={"cuisine": "Andhra", "meal": "breakfast"}).json()["recommendations"]
+        self.assertTrue(rows)
+        self.assertTrue(all(row["cuisine"] == "Andhra" and
+                            row["attributes"]["dataset_metadata"]["meal_type"] == "breakfast" for row in rows))
+
     def test_budget_gap_preserves_requested_dish(self):
         result = self.client.post('/api/v1/food/search', json={'query': 'spicy chicken biryani under ₹300'}).json()
         self.assertEqual(result['recommendations'], [])

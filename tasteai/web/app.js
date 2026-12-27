@@ -12,6 +12,7 @@ const state = {
   guestTried: new Set(),
   guestHidden: new Set(),
   lastQuery: "",
+  similar: null,
   mode: "auto",
   searchVersion: 0,
   locationProvider: null
@@ -111,6 +112,10 @@ function requestBody(query = $("#search-input").value) {
     budget_max: activeBudget(),
     exploration: Number($("#explore-range").value) / 100,
     limit: 12,
+    pantry: $("#pantry").value.split(",").map(x => x.trim()).filter(Boolean),
+    meal: $("#meal").value || null,
+    cuisine: $("#cuisine").value || null,
+    similar_to: state.similar?.id || null,
     mode: state.mode
   };
 }
@@ -150,6 +155,12 @@ function renderCard(item, interactive = signedIn(), bestMatch = false, saved = f
       <p class="dish-description">${escapeHtml(item.description)}</p>
       <div class="diet-row">${item.evidence ? "Approved menu evidence" : typeof item.vegetarian !== "boolean" ? "Diet unknown" : `<span class="diet-dot ${item.vegetarian ? "veg" : "nonveg"}"></span>${item.vegetarian ? "Vegetarian" : "Non-vegetarian"}`}<span class="demo-chip">${item.evidence ? "EVIDENCE" : "DEMO"}</span></div>
       ${attributeTags ? `<div class="attribute-tags">${attributeTags}</div>` : ""}
+      ${item.pantry ? `<div class="coverage"><strong>${item.pantry.coverage}% of listed ingredients on hand</strong>
+        <progress value="${item.pantry.coverage}" max="100" aria-label="Ingredient coverage"></progress>
+        <p>Have · ${escapeHtml(item.pantry.available.join(", "))}</p>
+        <p>Missing · ${escapeHtml(item.pantry.missing.join(", ") || "No other tags listed")}</p></div>` : ""}
+      ${item.similarity ? `<p class="session-note">Similar to ${escapeHtml(item.similarity.reference)} · ${Math.round(100*item.similarity.score)}% similarity
+        ${item.similarity.shared.length ? " · Both list " + escapeHtml(item.similarity.shared.join(", ")) : ""}</p>` : ""}
       ${score}
       ${item.explanation?.summary ? `<p class="explanation-summary"><strong>Why this for you:</strong> ${escapeHtml(item.explanation.summary)}</p>` : ""}
       ${item.why?.length ? `<ul class="why-list">${item.why.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>` : ""}
@@ -158,6 +169,7 @@ function renderCard(item, interactive = signedIn(), bestMatch = false, saved = f
         <p>Allergens and cross-contact are unverified. Check with the kitchen.</p>
       </details>
       ${saved ? "" : `<label class="compare-label"><input type="checkbox" data-compare="${escapeHtml(item.dish_id)}" ${comparison.has(item.dish_id) ? "checked" : ""}/> Compare</label>`}
+      ${!saved && item.attributes?.dataset_metadata ? `<button class="text-button related" data-related="${escapeHtml(item.dish_id)}">Find similar dishes ↗</button>` : ""}
       ${actions}<p class="provenance">${escapeHtml(item.source_label || "fictional demo catalog")}${signedIn() ? "" : " · guest mode"}</p>
     </article>`;
 }
@@ -205,6 +217,7 @@ async function discover(query = "", scrollToResults = true) {
   const version = ++state.searchVersion;
   const body = requestBody(query);
   state.lastQuery = query;
+  $("#limits").replaceChildren();
   $("#assistant-panel").open = false;
   $("#assistant-panel").hidden = !query;
   $("#assistant-answer").textContent = "";
@@ -233,6 +246,20 @@ async function discover(query = "", scrollToResults = true) {
       ? `The demo menu can't verify ${result.intent.unsupported_constraints.join(", ")}. No options are shown for safety.`
       : result.clarification;
     renderPipeline(result.pipeline);
+    const intent = result.intent;
+    state.ceiling = intent.budget_max;
+    const tags = [intent.vegan ? "Vegan" : intent.vegetarian ? "Vegetarian" : "",
+      intent.budget_max != null ? "Up to ₹" + intent.budget_max : "",
+      intent.spice_level && intent.spice_level + " spice",
+      body.cuisine, (body.meal || intent.meal_type)?.replaceAll("_", " "),
+      ...new Set([...intent.avoid, ...intent.exclude_proteins].map(x => "No " + x)),
+      body.pantry.length ? "Pantry · " + body.pantry.join(", ") : "",
+      state.similar && "Similar to " + state.similar.name];
+    for (const label of tags.filter(Boolean)) {
+      const tag = document.createElement("span");
+      tag.textContent = label;
+      $("#limits").append(tag);
+    }
     ranked = unsupported ? [] : result.recommendations;
     $("#refine").hidden = !query;
     $("#refine-note").textContent = "";
@@ -635,6 +662,7 @@ $("#auth-form").addEventListener("submit", async (event) => {
 $("#search-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const query = $("#search-input").value.trim();
+  state.similar = null;
   await discover(query);
 });
 
@@ -873,6 +901,10 @@ $("#compare-open").addEventListener("click", () => {
   const rows = [
     ["Dish", d => d.name],
     ["Kitchen", d => d.restaurant],
+    ["Cuisine", d => d.cuisine],
+    ["Meal", d => d.attributes?.dataset_metadata?.meal_type?.replaceAll("_", " ")],
+    ["Budget", d => d.price_inr == null || !state.ceiling ? null : "₹" + (state.ceiling - d.price_inr) + " remaining"],
+    ["In pantry", d => d.pantry && d.pantry.coverage + "% of tags"],
     ["Price", d => d.price_inr == null ? null : "₹" + d.price_inr],
     ["Diet", d => typeof d.vegetarian !== "boolean" ? null : d.vegetarian ? "Vegetarian" : "Non-vegetarian"],
     ["Match", d => d.match_percent == null ? null : d.match_percent + "%"],
@@ -912,6 +944,9 @@ $("#ingredient-options").addEventListener("click", event => {
 $("#sort").addEventListener("change", () => renderRecommendations(state.recommendations, null, false));
 $("#restart").addEventListener("click", () => {
   $("#search-form").reset();
+  $("#pantry-form").reset();
+  $("#kitchen").open = false;
+  state.similar = null;
   $("#sort").value = "rank";
   $("#explore-range").value = 30;
   $("#explore-value").textContent = "A little new";
@@ -1002,3 +1037,40 @@ $("#ask-assistant").addEventListener("click", async event => {
     button.disabled = false;
   }
 });
+
+$("#pantry-form").addEventListener("submit", event => {
+  event.preventDefault();
+  state.similar = null;
+  discover($("#search-input").value.trim());
+});
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-related]");
+  if (!button) return;
+  const pick = state.recommendations.find(item => item.dish_id === button.dataset.related);
+  if (!pick) return;
+  state.similar = {id: pick.dish_id, name: pick.name};
+  discover(state.lastQuery);
+});
+api("/api/v1/food/facets").then(data => {
+  for (const cuisine of data.cuisines) $("#cuisine").add(new Option(cuisine, cuisine));
+  const input = $("#pantry");
+  function suggest() {
+    const values = input.value.split(",").map(x => x.trim().toLowerCase());
+    const prefix = values.pop();
+    const tags = data.ingredients.filter(tag => !values.includes(tag) && (prefix
+      ? tag.startsWith(prefix) : ["rice", "lentils", "ginger", "coconut", "paneer", "chicken"].includes(tag)));
+    $("#pantry-tags").replaceChildren(...tags.slice(0, 6).map(tag => {
+      const button = document.createElement("button");
+      button.textContent = "+ " + tag;
+      button.onclick = () => {
+        input.value = [...values.filter(Boolean), tag, ""].join(", ");
+        suggest();
+        input.focus();
+      };
+      return button;
+    }));
+  }
+  input.addEventListener("input", suggest);
+  $("#pantry-form").addEventListener("reset", () => setTimeout(suggest, 0));
+  suggest();
+}).catch(() => { $("#cuisine").disabled = true; });

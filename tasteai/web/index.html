@@ -7,6 +7,8 @@
     <meta name="description" content="A food recommendation that learns what you love." />
     <title>TasteAI — made for your taste</title>
     <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/setup.css" />
+    <link rel="stylesheet" href="/assets/lab.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -58,6 +60,20 @@
             <label class="budget-control">MAX BUDGET <span>₹</span><input id="budget-input" form="search-form" type="number" min="1" max="100000" placeholder="Any" aria-label="Maximum budget in rupees" /></label>
             <label class="explore-control"><span class="control-heading">EXPLORE MODE</span><span class="range-labels"><span>Familiar</span><span id="explore-value">A little new</span><span>Adventurous</span></span><input id="explore-range" type="range" min="0" max="100" value="30" aria-label="How adventurous should recommendations be?" /></label>
           </div>
+          <details class="kitchen" id="kitchen">
+            <summary>What can I cook? <span>Pantry, cuisine and meal filters</span></summary>
+            <form id="pantry-form">
+              <label>Ingredients on hand
+                <input id="pantry" maxlength="500" placeholder="rice, ginger, coconut" aria-describedby="pantry-help">
+              </label>
+              <label>Cuisine<select id="cuisine"><option value="">All cuisines</option></select></label>
+              <label>Meal<select id="meal"><option value="">Any meal</option><option value="breakfast">Breakfast</option><option value="main_course">Lunch or dinner</option><option value="snack">Snack</option><option value="side_dish">Side dish</option><option value="dessert">Dessert</option><option value="beverage">Drink</option></select></label>
+              <button class="button-primary">Find dishes</button>
+            </form>
+            <p id="pantry-help">Separate ingredients with commas. Results show coverage of listed tags only. Full recipes, preparation times and nutrition are unavailable.</p>
+            <div id="pantry-tags" aria-label="Suggested ingredient tags"></div>
+          </details>
+          <div id="limits" aria-live="polite"></div>
           <p class="search-message" id="search-message" role="status" aria-live="polite"></p>
           <div class="results-shell" id="results-shell" hidden>
             <form id="refine" hidden>
@@ -187,5 +203,7 @@
     </dialog>
     <div class="toast" id="toast" role="status"></div>
     <script src="/assets/app.js" defer></script>
+    <script src="/assets/setup.js" defer></script>
+    <script src="/assets/lab.js" defer></script>
   </body>
 </html>

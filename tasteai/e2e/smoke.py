@@ -17,7 +17,7 @@ def run():
             for i in (0, 1):
                 page.locator("[data-compare]").nth(i).check()
             page.click("#compare-open")
-            expect(page.locator("#comparison tr")).to_have_count(9)
+            expect(page.locator("#comparison tr")).to_have_count(13)
             page.keyboard.press("Escape")
             page.click("#compare-clear")
             page.fill("#search-input", "spicy chicken biryani under ₹300")

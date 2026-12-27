@@ -21,6 +21,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from .discovery import order_matches, shortlist
+from .lab import router as lab_router
+from .operations import install_metrics, route_template
 from .database import DATABASE_URL, DEFAULT_DATABASE_URL, SessionLocal, engine, get_db
 from .engine import (
     analyze_review_excerpts,
@@ -263,6 +266,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 WEB_DIR = Path(__file__).with_name("web")
+app.include_router(lab_router)
 app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
 
 
@@ -291,7 +295,7 @@ async def log_request(request: Request, call_next):
         "request request_id=%s method=%s path=%s status=%d duration_ms=%s remaining=%s",
         request_id,
         request.method,
-        request.url.path,
+        route_template(request.scope),
         response.status_code,
         elapsed_ms,
         remaining,
@@ -323,6 +327,9 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in to continue.")
     return user
+
+
+install_metrics(app, current_user)
 
 
 def current_menu_photo_reviewer(user: User = Depends(current_user)) -> User:
@@ -450,8 +457,14 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     profile_exploration = int(profile.features.get("adventure", 4)) / 10
     exploration = max(0.0, min(1.0, request_data.exploration * 0.75 + profile_exploration * 0.25))
     diagnostics = {}
+    catalog_filters = bool(request_data.pantry or request_data.cuisine or request_data.meal or request_data.similar_to)
+    if catalog_filters:
+        seed = next((d for d in dishes if d.id == request_data.similar_to), None)
+        if request_data.similar_to and (not seed or not seed.attributes.get("dataset_metadata")):
+            raise HTTPException(404, "Unknown demo dish")
+        dishes, coverage = shortlist(dishes, request_data)
     has_food_intent = any((
-        intent["dish_terms"], intent["meal_type"],
+        catalog_filters, intent["dish_terms"], intent["meal_type"],
         intent["protein"], intent["exclude_proteins"], intent["spice_level"],
         intent["attribute_targets"], intent["vegetarian"], intent["budget_max"],
         intent["budget_target"], intent["avoid"], intent["affordable"],
@@ -460,7 +473,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     ))
     location_only = bool(intent["location_requested"] or intent["restaurant_discovery"]) and not has_food_intent
     evidence_result = None
-    if not location_only and not any(m.permanence == "explicit" for m in memories):
+    if not catalog_filters and not location_only and not any(m.permanence == "explicit" for m in memories):
         evidence_result = search_menu_evidence(
             db,
             request_data.query,
@@ -489,8 +502,11 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
         ]
     else:
         ranked = [] if location_only else rank_dishes(
-            dishes, profile, events, memories, intent, exploration, request_data.limit, diagnostics=diagnostics
+            dishes, profile, events, memories, intent, exploration,
+            len(dishes) if catalog_filters else request_data.limit, diagnostics=diagnostics
         )
+        if catalog_filters:
+            ranked = order_matches(ranked, coverage, seed, request_data.limit)
     return {
         "intent": intent,
         "recommendations": ranked,
@@ -669,6 +685,13 @@ def update_taste_profile(body: TasteProfileUpdate, db: Session = Depends(get_db)
     db.commit()
     db.refresh(profile)
     return profile_payload(profile)
+
+
+@app.get("/api/v1/food/facets")
+def demo_facets():
+    dishes = provider.dishes()
+    return {"cuisines": sorted({d.cuisine for d in dishes}),
+            "ingredients": sorted({tag for d in dishes for tag in d.ingredients})}
 
 
 @app.get("/api/v1/food/catalog")
@@ -1639,6 +1662,8 @@ def agent_chat(
         }
 
     def retrieve(query: str) -> list[dict]:
+        if body.pantry or body.meal or body.cuisine or body.similar_to:
+            return []
         if user and _requires_ingredient_evidence(db, user):
             return []
         if not rag_query_rate_limit.check(client_id):
