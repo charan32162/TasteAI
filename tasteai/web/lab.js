@@ -10,7 +10,7 @@
   panel.setAttribute("aria-labelledby", "lab-title");
   panel.innerHTML = `
     <span class="eyebrow">DEVELOPER PLAYGROUND · OFFLINE</span>
-    <h2 id="lab-title">What changes the ranking?</h2>
+    <h1 id="lab-title">What changes the ranking?</h1>
     <p>Compare five methods on the fictional catalog. This experiment ignores your account, saved restrictions and history. Never use it to check allergens.</p>
     <form id="lab-form">
       <label>Dish or ingredient<input id="lab-query" value="coconut rice" required maxlength="120" autocomplete="off"></label>
@@ -31,6 +31,10 @@
     semantic: ["Latent semantics", "Cosine similarity across 48 learned dimensions. The cutoff is 0.20."],
     hybrid: ["Rank fusion", "Combines the two lists using reciprocal ranks, with equal weight."],
     reranked: ["Reranked", "60% fusion, 25% query coverage and 15% exact title."],
+    dense: ["MiniLM", "Local dense cosine similarity."],
+    blend: ["Lexical + dense", "Equal weights for BM25 and dense scores."],
+    fusion: ["Neural fusion", "Combines BM25 and MiniLM ranks."],
+    cross: ["Cross-encoder", "Scores a query and candidate jointly."],
     personalized: ["Test profile", "80% reranked score and 20% proximity to your test spice."]
   };
   nav.addEventListener("click", () => {
@@ -63,16 +67,18 @@
       if (!response.ok) throw Error(response.status === 429 ? "Try again in a minute." : "Could not score this query.");
       const data = await response.json();
       status.textContent = `“${query}” · spice ${spice}/10 · ${data.eligible} of ${data.catalog} eligible · ${data.total_ms} ms overall`;
+      status.textContent += " · Neural mode " + data.neural.status;
       if (!data.eligible) {
         status.textContent += " · No candidates passed the constraints.";
         return;
       }
       for (const [key, [title, help]] of Object.entries(stages)) {
+        if (!data.methods[key]) continue;
         const card = document.createElement("article");
         const list = data.methods[key].map(item => `
           <li><div><strong>${escapeHtml(item.name)}</strong><small>₹${item.price} · spice ${item.spice}/10 · ${escapeHtml(item.terms.join(", ") || "indirect match")}</small></div>
           <b>${item.score.toFixed(3)}</b></li>`).join("");
-        card.innerHTML = `<header><h3>${title}</h3><small>${data.stage_ms[key]} ms</small></header>
+        card.innerHTML = `<header><h2>${title}</h2><small>${data.stage_ms[key]} ms</small></header>
           <p>${help}</p>${list ? "<ol>" + list + "</ol>" : "<p>No matching terms or related items.</p>"}`;
         cards.append(card);
       }

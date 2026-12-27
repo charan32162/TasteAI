@@ -145,6 +145,8 @@ def compare(request: Experiment):
     qualified = rank_dishes(candidates, profile, [], [], intent, limit=len(candidates))
     eligible = {index.lookup[row["dish_id"]] for row in qualified}
     rows, timings = index.compare(request.query, eligible, request.spice)
+    from .neural import optional_compare
+    neural = optional_compare(index, request.query, eligible, rows, timings)
     columns = {}
     for method, ranked in rows.items():
         columns[method] = []
@@ -153,6 +155,6 @@ def compare(request: Experiment):
             columns[method].append(dict(id=item.id, name=item.name, price=item.price_inr,
                                         spice=item.attributes["spice"], score=round(score, 4),
                                         terms=sorted(set(_terms(request.query)) & index.lexical.counts[i].keys())))
-    return dict(source="fictional_demo", dimensions=DIM, catalog=len(candidates),
+    return dict(neural=neural, source="fictional_demo", dimensions=DIM, catalog=len(candidates),
                 eligible=len(eligible), methods=columns, stage_ms=timings,
                 total_ms=round(1000 * (perf_counter() - start), 2))

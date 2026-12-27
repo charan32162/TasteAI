@@ -248,7 +248,7 @@ async function discover(query = "", scrollToResults = true) {
     renderPipeline(result.pipeline);
     const intent = result.intent;
     state.ceiling = intent.budget_max;
-    const tags = [intent.vegan ? "Vegan" : intent.vegetarian ? "Vegetarian" : "",
+    const tags = [intent.south_indian && "South Indian", intent.vegan ? "Vegan" : intent.vegetarian ? "Vegetarian" : "",
       intent.budget_max != null ? "Up to ₹" + intent.budget_max : "",
       intent.spice_level && intent.spice_level + " spice",
       body.cuisine, (body.meal || intent.meal_type)?.replaceAll("_", " "),
@@ -480,7 +480,7 @@ async function loadSaved() {
 async function loadHistory() {
   const events = await api("/api/v1/food/history");
   $("#history-list").innerHTML = events.length ? events.map((event) => `
-    <article class="history-row"><div class="history-mark">${event.action === "save" ? "♡" : event.action === "reject" ? "×" : "✳"}</div><div><strong>${escapeHtml(event.dish_name)}</strong><p>${escapeHtml(event.action)}${event.rating ? ` · rated ${event.rating}/5` : ""}${event.note ? ` · ${escapeHtml(event.note)}` : ""}</p></div><time>${new Date(event.created_at).toLocaleDateString()}</time></article>
+    <article class="history-row"><div class="history-mark">${event.action === "save" ? "♡" : event.action === "reject" ? "×" : "✳"}</div><div><strong>${escapeHtml(event.dish_name)}</strong><p>${escapeHtml(event.action)}${event.rating ? ` · rated ${event.rating}/5` : ""}${event.note ? ` · ${escapeHtml(event.note)}` : ""}</p></div><time>${new Date(event.created_at).toLocaleDateString()}</time><button class="text-button" data-forget-event="${event.id}">Remove</button></article>
   `).join("") : `<div class="empty-result"><span>↺</span><h3>Your food story starts here.</h3><p>Rate or save a dish to start building your Food Twin.</p></div>`;
 }
 
@@ -957,7 +957,21 @@ $("#restart").addEventListener("click", () => {
 
 $("#refine").addEventListener("submit", event => {
   event.preventDefault();
-  const combined = state.lastQuery + ", " + $("#refinement").value.trim();
+  let follow = $("#refinement").value.trim();
+  const best = state.recommendations[0];
+  if (/^why\b/i.test(follow)) return $("#why-best").click();
+  if (/\bsimilar\b/i.test(follow) && best && !best.evidence) {
+    state.similar = {id: best.dish_id, name: best.name};
+    follow = follow.replace(/^(?:show )?(?:me )?similar(?: alternatives)?[.?!]*$/i, "");
+  }
+  if (/\bcheaper\b/i.test(follow)) {
+    if (!best?.price_inr || best.price_inr <= 1) {
+      $("#refine-note").textContent = "What maximum price should I use? Enter a budget above.";
+      return;
+    }
+    follow += ", under ₹" + (best.price_inr - 1);
+  }
+  const combined = follow ? state.lastQuery + ", " + follow : state.lastQuery;
   if (combined.length > 500) {
     $("#refine-note").textContent = "Combined searches can use up to 500 characters. Shorten your request.";
     return;
@@ -1074,3 +1088,13 @@ api("/api/v1/food/facets").then(data => {
   $("#pantry-form").addEventListener("reset", () => setTimeout(suggest, 0));
   suggest();
 }).catch(() => { $("#cuisine").disabled = true; });
+
+$("#history-list").addEventListener("click", async event => {
+  const id = event.target.closest("[data-forget-event]")?.dataset.forgetEvent;
+  if (!id || !confirm("Remove this event from ranking history? Taste sliders and memories are managed separately.")) return;
+  try {
+    await api("/api/v1/food/history/" + encodeURIComponent(id), {method:"DELETE"});
+    await loadHistory();
+    await discover(state.lastQuery, false);
+  } catch (error) { toast(error.message); }
+});

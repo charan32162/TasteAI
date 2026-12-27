@@ -28,6 +28,11 @@ def run():
             similar = second.value.json()["recommendations"]
             assert similar and all(r["dish_id"] != result[0]["dish_id"] and r["vegetarian"]
                                    and r["price_inr"] <= 250 and r["similarity"] for r in similar)
+            page.click('[data-view="reference"]')
+            expect(page.locator("#reference-list")).to_contain_text("Dosa")
+            page.fill("#reference-query", "chicken biryani")
+            page.press("#reference-query", "Enter")
+            expect(page.locator("#reference-list")).to_contain_text("103 kcal")
             page.click('[data-view="lab"]')
             expect(page.locator("#lab-cards article")).to_have_count(5, timeout=20000)
             assert page.evaluate("document.documentElement.scrollWidth") == width

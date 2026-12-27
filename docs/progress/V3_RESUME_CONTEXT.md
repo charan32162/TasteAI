@@ -1,0 +1,1 @@
+Check origin/main and PR status before resuming. Run python -m unittest discover -s tasteai/tests, python -m tasteai.evaluation.run --strict and python -m tasteai.e2e.run from an installed checkout. See docs/neural for optional inference.

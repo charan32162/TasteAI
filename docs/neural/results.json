@@ -1,0 +1,805 @@
+{
+  "models": {
+    "dense": [
+      "sentence-transformers/all-MiniLM-L6-v2",
+      "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+    ],
+    "cross": [
+      "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    ]
+  },
+  "python": "3.12.16",
+  "setup_ms": 651.81,
+  "updated": 0,
+  "catalog": 1000,
+  "splits": {
+    "development": {
+      "queries": 70,
+      "empty": 0,
+      "scores": {
+        "lexical": {
+          "cuisines": 4.68571,
+          "hit": 0.7,
+          "unique_dishes": 137,
+          "mrr": 0.56944,
+          "stage_ms": {
+            "p50": 1.163,
+            "p95": 2.773,
+            "p99": 3.067
+          },
+          "ndcg@10": 0.43592,
+          "ndcg@5": 0.46174,
+          "precision@10": 0.40571,
+          "precision@5": 0.44286,
+          "recall@10": 0.10018,
+          "recall@5": 0.05901
+        },
+        "semantic": {
+          "cuisines": 4.92857,
+          "hit": 0.78571,
+          "unique_dishes": 184,
+          "mrr": 0.6804,
+          "stage_ms": {
+            "p50": 0.311,
+            "p95": 0.586,
+            "p99": 2.853
+          },
+          "ndcg@10": 0.52305,
+          "ndcg@5": 0.55287,
+          "precision@10": 0.49714,
+          "precision@5": 0.53429,
+          "recall@10": 0.11304,
+          "recall@5": 0.06198
+        },
+        "hybrid": {
+          "cuisines": 4.98571,
+          "hit": 0.78571,
+          "unique_dishes": 175,
+          "mrr": 0.63684,
+          "stage_ms": {
+            "p50": 0.341,
+            "p95": 0.637,
+            "p99": 0.69
+          },
+          "ndcg@10": 0.50933,
+          "ndcg@5": 0.52514,
+          "precision@10": 0.48857,
+          "precision@5": 0.51143,
+          "recall@10": 0.12233,
+          "recall@5": 0.05913
+        },
+        "reranked": {
+          "cuisines": 5.02857,
+          "hit": 0.78571,
+          "unique_dishes": 180,
+          "mrr": 0.63361,
+          "stage_ms": {
+            "p50": 0.203,
+            "p95": 0.4,
+            "p99": 0.46
+          },
+          "ndcg@10": 0.50399,
+          "ndcg@5": 0.52895,
+          "precision@10": 0.48,
+          "precision@5": 0.51714,
+          "recall@10": 0.12031,
+          "recall@5": 0.06535
+        },
+        "personalized": {
+          "cuisines": 4.9,
+          "hit": 0.78571,
+          "unique_dishes": 189,
+          "mrr": 0.63556,
+          "stage_ms": {
+            "p50": 0.149,
+            "p95": 0.507,
+            "p99": 0.697
+          },
+          "ndcg@10": 0.51546,
+          "ndcg@5": 0.52107,
+          "precision@10": 0.48857,
+          "precision@5": 0.50286,
+          "recall@10": 0.13047,
+          "recall@5": 0.07474
+        },
+        "dense": {
+          "cuisines": 6.31429,
+          "hit": 0.88571,
+          "unique_dishes": 280,
+          "mrr": 0.65846,
+          "stage_ms": {
+            "p50": 4.553,
+            "p95": 8.005,
+            "p99": 9.439
+          },
+          "ndcg@10": 0.45906,
+          "ndcg@5": 0.49372,
+          "precision@10": 0.42857,
+          "precision@5": 0.46857,
+          "recall@10": 0.0998,
+          "recall@5": 0.05147
+        },
+        "blend": {
+          "cuisines": 6.5,
+          "hit": 0.87143,
+          "unique_dishes": 266,
+          "mrr": 0.67216,
+          "stage_ms": {
+            "p50": 1.458,
+            "p95": 3.232,
+            "p99": 4.36
+          },
+          "ndcg@10": 0.48546,
+          "ndcg@5": 0.50812,
+          "precision@10": 0.45571,
+          "precision@5": 0.48571,
+          "recall@10": 0.11393,
+          "recall@5": 0.06326
+        },
+        "fusion": {
+          "cuisines": 6.6,
+          "hit": 0.87143,
+          "unique_dishes": 258,
+          "mrr": 0.67636,
+          "stage_ms": {
+            "p50": 0.348,
+            "p95": 1.157,
+            "p99": 2.7
+          },
+          "ndcg@10": 0.49392,
+          "ndcg@5": 0.51589,
+          "precision@10": 0.47,
+          "precision@5": 0.49714,
+          "recall@10": 0.10818,
+          "recall@5": 0.06174
+        },
+        "cross": {
+          "cuisines": 6.6,
+          "hit": 0.88571,
+          "unique_dishes": 265,
+          "mrr": 0.71317,
+          "stage_ms": {
+            "p50": 93.576,
+            "p95": 130.838,
+            "p99": 253.159
+          },
+          "ndcg@10": 0.52914,
+          "ndcg@5": 0.56151,
+          "precision@10": 0.49714,
+          "precision@5": 0.53714,
+          "recall@10": 0.11429,
+          "recall@5": 0.06267
+        }
+      }
+    },
+    "validation": {
+      "queries": 60,
+      "empty": 6,
+      "scores": {
+        "lexical": {
+          "cuisines": 5.28333,
+          "empty_accuracy": 0,
+          "hit": 0.57407,
+          "unique_dishes": 136,
+          "mrr": 0.49835,
+          "stage_ms": {
+            "p50": 1.039,
+            "p95": 3.482,
+            "p99": 5.287
+          },
+          "ndcg@10": 0.44101,
+          "ndcg@5": 0.46214,
+          "precision@10": 0.41852,
+          "precision@5": 0.45926,
+          "recall@10": 0.12362,
+          "recall@5": 0.05839
+        },
+        "semantic": {
+          "cuisines": 5.35,
+          "empty_accuracy": 0,
+          "hit": 0.66667,
+          "unique_dishes": 167,
+          "mrr": 0.45159,
+          "stage_ms": {
+            "p50": 0.342,
+            "p95": 1.917,
+            "p99": 7.349
+          },
+          "ndcg@10": 0.44057,
+          "ndcg@5": 0.43367,
+          "precision@10": 0.44444,
+          "precision@5": 0.44815,
+          "recall@10": 0.12368,
+          "recall@5": 0.07365
+        },
+        "hybrid": {
+          "cuisines": 5.13333,
+          "empty_accuracy": 0,
+          "hit": 0.64815,
+          "unique_dishes": 163,
+          "mrr": 0.45453,
+          "stage_ms": {
+            "p50": 0.345,
+            "p95": 0.922,
+            "p99": 6.914
+          },
+          "ndcg@10": 0.43736,
+          "ndcg@5": 0.43577,
+          "precision@10": 0.43519,
+          "precision@5": 0.44444,
+          "recall@10": 0.1266,
+          "recall@5": 0.07294
+        },
+        "reranked": {
+          "cuisines": 5.13333,
+          "empty_accuracy": 0,
+          "hit": 0.64815,
+          "unique_dishes": 163,
+          "mrr": 0.45669,
+          "stage_ms": {
+            "p50": 0.168,
+            "p95": 0.472,
+            "p99": 1.484
+          },
+          "ndcg@10": 0.42761,
+          "ndcg@5": 0.43308,
+          "precision@10": 0.42222,
+          "precision@5": 0.44074,
+          "recall@10": 0.1259,
+          "recall@5": 0.07682
+        },
+        "personalized": {
+          "cuisines": 4.96667,
+          "empty_accuracy": 0,
+          "hit": 0.68519,
+          "unique_dishes": 168,
+          "mrr": 0.51499,
+          "stage_ms": {
+            "p50": 0.123,
+            "p95": 0.254,
+            "p99": 1.241
+          },
+          "ndcg@10": 0.45113,
+          "ndcg@5": 0.45018,
+          "precision@10": 0.41852,
+          "precision@5": 0.43704,
+          "recall@10": 0.16231,
+          "recall@5": 0.07889
+        },
+        "dense": {
+          "cuisines": 6.78333,
+          "empty_accuracy": 0,
+          "hit": 0.88889,
+          "unique_dishes": 231,
+          "mrr": 0.60082,
+          "stage_ms": {
+            "p50": 4.381,
+            "p95": 7.41,
+            "p99": 15.931
+          },
+          "ndcg@10": 0.47936,
+          "ndcg@5": 0.49828,
+          "precision@10": 0.43889,
+          "precision@5": 0.48148,
+          "recall@10": 0.17301,
+          "recall@5": 0.10618
+        },
+        "blend": {
+          "cuisines": 6.76667,
+          "empty_accuracy": 0,
+          "hit": 0.90741,
+          "unique_dishes": 257,
+          "mrr": 0.62368,
+          "stage_ms": {
+            "p50": 1.305,
+            "p95": 3.243,
+            "p99": 4.996
+          },
+          "ndcg@10": 0.51512,
+          "ndcg@5": 0.50429,
+          "precision@10": 0.48333,
+          "precision@5": 0.48519,
+          "recall@10": 0.18485,
+          "recall@5": 0.0877
+        },
+        "fusion": {
+          "cuisines": 6.65,
+          "empty_accuracy": 0,
+          "hit": 0.87037,
+          "unique_dishes": 244,
+          "mrr": 0.61304,
+          "stage_ms": {
+            "p50": 0.304,
+            "p95": 0.718,
+            "p99": 1.642
+          },
+          "ndcg@10": 0.51549,
+          "ndcg@5": 0.52608,
+          "precision@10": 0.49444,
+          "precision@5": 0.52222,
+          "recall@10": 0.15888,
+          "recall@5": 0.08238
+        },
+        "cross": {
+          "cuisines": 6.7,
+          "empty_accuracy": 0,
+          "hit": 0.87037,
+          "unique_dishes": 244,
+          "mrr": 0.67147,
+          "stage_ms": {
+            "p50": 92.238,
+            "p95": 129.781,
+            "p99": 148.756
+          },
+          "ndcg@10": 0.51675,
+          "ndcg@5": 0.51115,
+          "precision@10": 0.49074,
+          "precision@5": 0.48889,
+          "recall@10": 0.17536,
+          "recall@5": 0.10199
+        }
+      }
+    },
+    "test": {
+      "queries": 128,
+      "empty": 9,
+      "scores": {
+        "lexical": {
+          "cuisines": 4.6875,
+          "empty_accuracy": 0.22222,
+          "hit": 0.69748,
+          "unique_dishes": 206,
+          "mrr": 0.54506,
+          "stage_ms": {
+            "p50": 1.334,
+            "p95": 2.951,
+            "p99": 3.263
+          },
+          "ndcg@10": 0.42039,
+          "ndcg@5": 0.41666,
+          "precision@10": 0.39664,
+          "precision@5": 0.39832,
+          "recall@10": 0.26146,
+          "recall@5": 0.13584
+        },
+        "semantic": {
+          "cuisines": 4.17969,
+          "empty_accuracy": 0.22222,
+          "hit": 0.68067,
+          "unique_dishes": 284,
+          "mrr": 0.53309,
+          "stage_ms": {
+            "p50": 0.395,
+            "p95": 1.124,
+            "p99": 4.236
+          },
+          "ndcg@10": 0.45288,
+          "ndcg@5": 0.45703,
+          "precision@10": 0.43782,
+          "precision@5": 0.45378,
+          "recall@10": 0.25411,
+          "recall@5": 0.13656
+        },
+        "hybrid": {
+          "cuisines": 4.4375,
+          "empty_accuracy": 0.22222,
+          "hit": 0.73109,
+          "unique_dishes": 268,
+          "mrr": 0.54943,
+          "stage_ms": {
+            "p50": 0.395,
+            "p95": 0.869,
+            "p99": 4.568
+          },
+          "ndcg@10": 0.46033,
+          "ndcg@5": 0.43897,
+          "precision@10": 0.4521,
+          "precision@5": 0.42857,
+          "recall@10": 0.26987,
+          "recall@5": 0.1351
+        },
+        "reranked": {
+          "cuisines": 4.39844,
+          "empty_accuracy": 0.22222,
+          "hit": 0.71429,
+          "unique_dishes": 270,
+          "mrr": 0.5448,
+          "stage_ms": {
+            "p50": 0.191,
+            "p95": 0.766,
+            "p99": 1.161
+          },
+          "ndcg@10": 0.4585,
+          "ndcg@5": 0.4359,
+          "precision@10": 0.45126,
+          "precision@5": 0.42521,
+          "recall@10": 0.26888,
+          "recall@5": 0.13412
+        },
+        "personalized": {
+          "cuisines": 4.52344,
+          "empty_accuracy": 0.22222,
+          "hit": 0.76471,
+          "unique_dishes": 281,
+          "mrr": 0.57113,
+          "stage_ms": {
+            "p50": 0.14,
+            "p95": 0.361,
+            "p99": 1.362
+          },
+          "ndcg@10": 0.47987,
+          "ndcg@5": 0.4602,
+          "precision@10": 0.45378,
+          "precision@5": 0.43529,
+          "recall@10": 0.29538,
+          "recall@5": 0.15735
+        },
+        "dense": {
+          "cuisines": 6.14062,
+          "empty_accuracy": 0,
+          "hit": 0.79832,
+          "unique_dishes": 415,
+          "mrr": 0.5722,
+          "stage_ms": {
+            "p50": 4.652,
+            "p95": 9.634,
+            "p99": 39.033
+          },
+          "ndcg@10": 0.38523,
+          "ndcg@5": 0.41789,
+          "precision@10": 0.34538,
+          "precision@5": 0.39664,
+          "recall@10": 0.21838,
+          "recall@5": 0.13395
+        },
+        "blend": {
+          "cuisines": 6.03906,
+          "empty_accuracy": 0,
+          "hit": 0.86555,
+          "unique_dishes": 371,
+          "mrr": 0.59424,
+          "stage_ms": {
+            "p50": 1.683,
+            "p95": 4.073,
+            "p99": 9.578
+          },
+          "ndcg@10": 0.48661,
+          "ndcg@5": 0.46422,
+          "precision@10": 0.47311,
+          "precision@5": 0.45546,
+          "recall@10": 0.31504,
+          "recall@5": 0.15525
+        },
+        "fusion": {
+          "cuisines": 5.95312,
+          "empty_accuracy": 0,
+          "hit": 0.85714,
+          "unique_dishes": 369,
+          "mrr": 0.58076,
+          "stage_ms": {
+            "p50": 0.402,
+            "p95": 1.463,
+            "p99": 2.525
+          },
+          "ndcg@10": 0.48149,
+          "ndcg@5": 0.46022,
+          "precision@10": 0.47143,
+          "precision@5": 0.45378,
+          "recall@10": 0.30233,
+          "recall@5": 0.15696
+        },
+        "cross": {
+          "cuisines": 5.92188,
+          "empty_accuracy": 0,
+          "hit": 0.86555,
+          "unique_dishes": 374,
+          "mrr": 0.66235,
+          "stage_ms": {
+            "p50": 102.886,
+            "p95": 163.679,
+            "p99": 229.251
+          },
+          "ndcg@10": 0.52363,
+          "ndcg@5": 0.53743,
+          "precision@10": 0.48908,
+          "precision@5": 0.52269,
+          "recall@10": 0.31853,
+          "recall@5": 0.17788
+        }
+      }
+    },
+    "all": {
+      "queries": 258,
+      "empty": 15,
+      "scores": {
+        "lexical": {
+          "cuisines": 4.82558,
+          "empty_accuracy": 0.13333,
+          "hit": 0.67078,
+          "unique_dishes": 367,
+          "mrr": 0.54171,
+          "stage_ms": {
+            "p50": 1.21,
+            "p95": 3.039,
+            "p99": 4.356
+          },
+          "ndcg@10": 0.42945,
+          "ndcg@5": 0.43975,
+          "precision@10": 0.40412,
+          "precision@5": 0.42469,
+          "recall@10": 0.18437,
+          "recall@5": 0.0965
+        },
+        "semantic": {
+          "cuisines": 4.65504,
+          "empty_accuracy": 0.13333,
+          "hit": 0.70782,
+          "unique_dishes": 485,
+          "mrr": 0.55741,
+          "stage_ms": {
+            "p50": 0.359,
+            "p95": 1.515,
+            "p99": 5.202
+          },
+          "ndcg@10": 0.47036,
+          "ndcg@5": 0.47945,
+          "precision@10": 0.45638,
+          "precision@5": 0.47572,
+          "recall@10": 0.18449,
+          "recall@5": 0.10109
+        },
+        "hybrid": {
+          "cuisines": 4.74806,
+          "empty_accuracy": 0.13333,
+          "hit": 0.7284,
+          "unique_dishes": 463,
+          "mrr": 0.55352,
+          "stage_ms": {
+            "p50": 0.362,
+            "p95": 0.831,
+            "p99": 3.786
+          },
+          "ndcg@10": 0.46934,
+          "ndcg@5": 0.46308,
+          "precision@10": 0.45885,
+          "precision@5": 0.45597,
+          "recall@10": 0.19553,
+          "recall@5": 0.0994
+        },
+        "reranked": {
+          "cuisines": 4.74031,
+          "empty_accuracy": 0.13333,
+          "hit": 0.72016,
+          "unique_dishes": 465,
+          "mrr": 0.5508,
+          "stage_ms": {
+            "p50": 0.191,
+            "p95": 0.576,
+            "p99": 1.177
+          },
+          "ndcg@10": 0.46474,
+          "ndcg@5": 0.46208,
+          "precision@10": 0.45309,
+          "precision@5": 0.45514,
+          "recall@10": 0.19431,
+          "recall@5": 0.10158
+        },
+        "personalized": {
+          "cuisines": 4.72868,
+          "empty_accuracy": 0.13333,
+          "hit": 0.75309,
+          "unique_dishes": 474,
+          "mrr": 0.57721,
+          "stage_ms": {
+            "p50": 0.139,
+            "p95": 0.451,
+            "p99": 1.111
+          },
+          "ndcg@10": 0.48373,
+          "ndcg@5": 0.47551,
+          "precision@10": 0.45597,
+          "precision@5": 0.45514,
+          "recall@10": 0.2183,
+          "recall@5": 0.11612
+        },
+        "dense": {
+          "cuisines": 6.33721,
+          "empty_accuracy": 0,
+          "hit": 0.84362,
+          "unique_dishes": 597,
+          "mrr": 0.60341,
+          "stage_ms": {
+            "p50": 4.577,
+            "p95": 9.134,
+            "p99": 17.324
+          },
+          "ndcg@10": 0.42742,
+          "ndcg@5": 0.4576,
+          "precision@10": 0.39012,
+          "precision@5": 0.43621,
+          "recall@10": 0.17414,
+          "recall@5": 0.10402
+        },
+        "blend": {
+          "cuisines": 6.33333,
+          "empty_accuracy": 0,
+          "hit": 0.87654,
+          "unique_dishes": 599,
+          "mrr": 0.62323,
+          "stage_ms": {
+            "p50": 1.496,
+            "p95": 3.678,
+            "p99": 6.23
+          },
+          "ndcg@10": 0.49262,
+          "ndcg@5": 0.48577,
+          "precision@10": 0.47037,
+          "precision@5": 0.47078,
+          "recall@10": 0.22818,
+          "recall@5": 0.11374
+        },
+        "fusion": {
+          "cuisines": 6.2907,
+          "empty_accuracy": 0,
+          "hit": 0.8642,
+          "unique_dishes": 590,
+          "mrr": 0.61547,
+          "stage_ms": {
+            "p50": 0.355,
+            "p95": 1.106,
+            "p99": 2.611
+          },
+          "ndcg@10": 0.49263,
+          "ndcg@5": 0.49089,
+          "precision@10": 0.47613,
+          "precision@5": 0.48148,
+          "recall@10": 0.21452,
+          "recall@5": 0.11296
+        },
+        "cross": {
+          "cuisines": 6.28682,
+          "empty_accuracy": 0,
+          "hit": 0.87243,
+          "unique_dishes": 603,
+          "mrr": 0.67902,
+          "stage_ms": {
+            "p50": 96.766,
+            "p95": 159.016,
+            "p99": 231.239
+          },
+          "ndcg@10": 0.52369,
+          "ndcg@5": 0.53852,
+          "precision@10": 0.49177,
+          "precision@5": 0.51934,
+          "recall@10": 0.22788,
+          "recall@5": 0.12782
+        }
+      }
+    }
+  },
+  "slice_mrr": {
+    "absent_or_conflicting": {
+      "lexical": null,
+      "semantic": null,
+      "hybrid": null,
+      "reranked": null,
+      "personalized": null,
+      "dense": null,
+      "blend": null,
+      "fusion": null,
+      "cross": null
+    },
+    "budget": {
+      "lexical": 0.8,
+      "semantic": 0.76042,
+      "hybrid": 0.77546,
+      "reranked": 0.77546,
+      "personalized": 0.80642,
+      "dense": 0.77153,
+      "blend": 0.825,
+      "fusion": 0.76806,
+      "cross": 0.80972
+    },
+    "hindi": {
+      "lexical": 0.568,
+      "semantic": 0.50667,
+      "hybrid": 0.548,
+      "reranked": 0.548,
+      "personalized": 0.55167,
+      "dense": 0.25849,
+      "blend": 0.58167,
+      "fusion": 0.58167,
+      "cross": 0.64
+    },
+    "informal": {
+      "lexical": 1.0,
+      "semantic": 0.89,
+      "hybrid": 0.94,
+      "reranked": 0.94,
+      "personalized": 0.94667,
+      "dense": 0.83133,
+      "blend": 0.87333,
+      "fusion": 0.92667,
+      "cross": 0.88933
+    },
+    "preference": {
+      "lexical": 0.71032,
+      "semantic": 0.69396,
+      "hybrid": 0.70367,
+      "reranked": 0.66346,
+      "personalized": 0.88043,
+      "dense": 0.57662,
+      "blend": 0.63647,
+      "fusion": 0.62246,
+      "cross": 0.54565
+    },
+    "refinement": {
+      "lexical": 0.18495,
+      "semantic": 0.66915,
+      "hybrid": 0.49005,
+      "reranked": 0.4831,
+      "personalized": 0.53593,
+      "dense": 0.64491,
+      "blend": 0.45332,
+      "fusion": 0.41921,
+      "cross": 0.77222
+    },
+    "request": {
+      "lexical": 1.0,
+      "semantic": 0.89,
+      "hybrid": 0.94,
+      "reranked": 0.94,
+      "personalized": 0.94667,
+      "dense": 0.89905,
+      "blend": 0.91,
+      "fusion": 0.95,
+      "cross": 0.92133
+    },
+    "substitution": {
+      "lexical": 0.39033,
+      "semantic": 0.28267,
+      "hybrid": 0.40905,
+      "reranked": 0.39967,
+      "personalized": 0.339,
+      "dense": 0.54911,
+      "blend": 0.542,
+      "fusion": 0.47481,
+      "cross": 0.56222
+    },
+    "telugu": {
+      "lexical": 0.28,
+      "semantic": 0.28,
+      "hybrid": 0.28,
+      "reranked": 0.28,
+      "personalized": 0.29333,
+      "dense": 0.33543,
+      "blend": 0.47905,
+      "fusion": 0.47905,
+      "cross": 0.51444
+    },
+    "typo": {
+      "lexical": 0.1,
+      "semantic": 0.12,
+      "hybrid": 0.1,
+      "reranked": 0.1,
+      "personalized": 0.12,
+      "dense": 0.50567,
+      "blend": 0.50967,
+      "fusion": 0.50833,
+      "cross": 0.52467
+    },
+    "vegetarian": {
+      "lexical": 0.37273,
+      "semantic": 0.49758,
+      "hybrid": 0.3419,
+      "reranked": 0.3722,
+      "personalized": 0.35743,
+      "dense": 0.67702,
+      "blend": 0.39697,
+      "fusion": 0.39708,
+      "cross": 0.5993
+    }
+  },
+  "max_rss_platform_units": 210328
+}
