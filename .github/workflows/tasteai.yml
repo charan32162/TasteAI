@@ -68,13 +68,31 @@ jobs:
       - name: Compile Python
         run: python -m compileall -q tasteai
       - name: Check browser JavaScript syntax
-        run: node --check tasteai/web/app.js
+        run: |
+          for script in tasteai/web/*.js; do node --check "$script"; done
+      - name: Exercise local semantic evaluation
+        run: python -m tasteai.evaluation.lab
       - name: Verify migration chain and model parity
         run: |
           python -m alembic -c tasteai/alembic.ini upgrade head
           python -m alembic -c tasteai/alembic.ini downgrade -1
           python -m alembic -c tasteai/alembic.ini upgrade head
           python -m alembic -c tasteai/alembic.ini check
+
+  browser-journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install -r tasteai/requirements-dev.txt "playwright>=1.50,<2"
+          python -m playwright install --with-deps chromium
+      - name: Verify the isolated desktop and mobile demo
+        run: python -m tasteai.e2e.run
 
   postgres-migrations:
     runs-on: ubuntu-latest
