@@ -46,6 +46,36 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_invalid_auth_input_is_not_echoed(self):
+        response = self.client.post("/api/v1/auth/register", json={"password": "short_9"})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("short_9", response.text)
+
+    def test_regional_followups_and_exclusions(self):
+        for query, forbidden in [("Rice lekunda breakfast kavali", "rice"),
+                                 ("Paneer vaddu, spicy ga undali", "paneer")]:
+            hits = self.client.post("/api/v1/food/search", json={"query": query}).json()["recommendations"]
+            self.assertTrue(hits)
+            self.assertTrue(all(forbidden not in str(d["ingredients"]).lower() for d in hits))
+        hits = self.client.post("/api/v1/food/search", json={
+            "query": "vegetarian dinner under 250, less spicy, no paneer, only South Indian"
+        }).json()["recommendations"]
+        self.assertTrue(hits)
+        for row in hits:
+            self.assertIn(row["cuisine"], {"South Indian", "Telangana", "Andhra", "Tamil", "Kerala", "Karnataka"})
+            self.assertTrue(row["vegetarian"])
+            self.assertLessEqual(row["price_inr"], 250)
+            self.assertNotIn("paneer", str(row["ingredients"]).casefold())
+
+    def test_history_removal_is_scoped(self):
+        one, two = self.register(), self.register("second@example.test")
+        self.client.post("/api/v1/food/feedback", headers=one, json={"action": "like", "dish_id": "dish-0001"})
+        path = "/api/v1/food/history"
+        event = self.client.get(path, headers=one).json()[0]
+        for user, count in [(two, 1), (one, 0)]:
+            self.assertEqual(self.client.delete(path + "/" + str(event["id"]), headers=user).status_code, 204)
+            self.assertEqual(len(self.client.get(path, headers=one).json()), count)
+
     def test_original_dish_name_survives_refinement(self):
         path = "/api/v1/food/search"
         for query in ("Hyderabadi Chicken Dum Biryani", "Hyderabadi Chicken Dum Biryani, under 400"):

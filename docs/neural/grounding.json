@@ -1,0 +1,80 @@
+{
+  "queries": [
+    {
+      "query": "Something light for dinner",
+      "returned": 10,
+      "violations": 0,
+      "expected_empty": false
+    },
+    {
+      "query": "Rice lekunda breakfast kavali",
+      "returned": 10,
+      "violations": 0,
+      "expected_empty": false
+    },
+    {
+      "query": "Paneer vaddu, spicy ga undali",
+      "returned": 10,
+      "violations": 0,
+      "expected_empty": false
+    },
+    {
+      "query": "Something crunchy without peanuts",
+      "returned": 10,
+      "violations": 0,
+      "expected_empty": false
+    },
+    {
+      "query": "spicy vegetarian dinner under 250, less spicy, no paneer",
+      "returned": 10,
+      "violations": 0,
+      "expected_empty": false
+    },
+    {
+      "query": "Hyderabadi biriyani under 400",
+      "returned": 10,
+      "violations": 0,
+      "expected_empty": false
+    },
+    {
+      "query": "no preference, surprise me",
+      "returned": 10,
+      "violations": 0,
+      "expected_empty": false
+    },
+    {
+      "query": "anything vegan",
+      "returned": 10,
+      "violations": 0,
+      "expected_empty": false
+    },
+    {
+      "query": "Chicken biryani under 200",
+      "returned": 0,
+      "violations": 0,
+      "expected_empty": true
+    },
+    {
+      "query": "vegetarian chicken",
+      "returned": 0,
+      "violations": 0,
+      "expected_empty": true
+    },
+    {
+      "query": "high protein food using ingredients I already have",
+      "returned": 0,
+      "violations": 0,
+      "expected_empty": true
+    },
+    {
+      "query": "peanut allergy",
+      "returned": 0,
+      "violations": 0,
+      "expected_empty": true
+    }
+  ],
+  "slots": 80,
+  "violation_rate": 0.0,
+  "citation_validity": 1.0,
+  "unsupported_name_or_price_rate": 0.0
+}

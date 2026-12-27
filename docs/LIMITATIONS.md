@@ -8,7 +8,7 @@ The catalog maps 1,000 fictional dishes to one kitchen. Prices, ingredient tags 
 
 The parser supports common English requests and a small alias list. Compound negations, regional names and multilingual queries need broader evaluation. Lunch and dinner map to main courses. The pantry matches complete ingredient tags. The quick ingredient filter narrows only visible results. Similar dishes preserve active query constraints, which can leave no alternatives for a narrow query.
 
-The ranking lab uses local latent semantic analysis trained on the bundled catalog. It ignores stored profiles and cannot verify dietary safety. Name-heavy synthetic evaluations cannot establish real user satisfaction. External model quality, a cross-encoder comparison and time-separated feedback experiments remain open.
+The ranking lab uses local latent semantic analysis trained on the bundled catalog. It ignores stored profiles and cannot verify dietary safety. Name-heavy synthetic evaluations cannot establish real user satisfaction. The optional cross-encoder improved synthetic MRR but failed to abstain on all eight negative cases. Real user evaluation and temporal feedback experiments remain open.
 
 ## Operations
 

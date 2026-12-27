@@ -1,6 +1,16 @@
+# TasteAI V3 integration
+
+[PR #3 and final merge SHA](https://github.com/charan32162/TasteAI/pull/3) · [Main ZIP](https://github.com/charan32162/TasteAI/archive/refs/heads/main.zip) · [Interview guide](portfolio/V3_INTERVIEW.md)
+
+PR #2 merged at cee2ed055ca90f586626a199823519c223110f22. Fresh checks before and after integration reproduced the earlier retrieval scores. The final PR record identifies the immutable V3 merge and subsequent verification. Use git rev-parse HEAD in a clone to identify its revision.
+
+V3 adds a [reference library](DATA_SOURCES.md), [optional neural ranking](neural/README.md), [per-account learning](learning/README.md), constrained follow-ups, auth error redaction and account-scoped history deletion. Two Telugu exclusions initially failed on 16 of 80 returned slots. After correction, 12 curated prompts yielded zero measured violations. A separate regression covers South Indian refinements.
+
+Local checks ran 241 tests with 239 passes and two opt-in skips. All five optional neural module tests passed separately with network access denied. Paid Places remained off. See [accessibility](accessibility.md), [latency](performance/README.md) and [architecture](ARCHITECTURE.md). This build targets a supervised portfolio demo. No public deployment or release was made.
+
 # TasteAI v2 review
 
-[PR #2](https://github.com/charan32162/TasteAI/pull/2) combines the changes on upgrade/tasteai-v2. Review [changed files](https://github.com/charan32162/TasteAI/pull/2/files) in the order below. Main is unchanged.
+[PR #2](https://github.com/charan32162/TasteAI/pull/2) combines the changes on upgrade/tasteai-v2. Review [changed files](https://github.com/charan32162/TasteAI/pull/2/files) in the order below. This section records the earlier review.
 
 | Area | Original | Integration |
 |---|---|---|

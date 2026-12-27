@@ -4,13 +4,25 @@ TasteAI is a local-first FastAPI food-intelligence application for personalized,
 
 The default catalog is explicitly fictional and all external providers are disabled unless an operator opts in through private environment configuration. The project does not claim live restaurant menus, real OCR ingestion, or production-scale infrastructure by default.
 
+## What changed in V3
+
+[Mobile view](docs/screenshots/v3-mobile.jpg) · [Food reference](docs/screenshots/usda.jpg) · [60 interview questions](docs/portfolio/V3_INTERVIEW.md) · [Demo script](docs/portfolio/DEMO_SCRIPT.md)
+
+Search 1,000 synthetic dishes or explore 186 [USDA reference foods](docs/DATA_SOURCES.md) separately. Try **Paneer vaddu, spicy ga undali** and refine with **only South Indian**. Open the food reference and look up **firni** to inspect the source.
+
+| Experiment | Result | Qualification |
+|---|---|---|
+| [Retrieval](docs/neural/README.md) | MRR@10 0.5451 → 0.6624 | 128 held-out synthetic prompts. Optional cross-encoder missed all eight abstentions |
+| [Feedback](docs/learning/README.md) | NDCG@10 0.0731 → 0.1819 | 12 simulated users. Cuisine diversity fell |
+| [Latency](docs/performance/README.md) | Guest p95 750 → 338 ms | Four concurrent requests on local SQLite |
+
 ## Run on Windows
 
-[Download the integration ZIP](https://github.com/charan32162/TasteAI/archive/refs/heads/upgrade/tasteai-v2.zip), extract it and double-click **Start-TasteAI.cmd**. Install Python 3.12 or 3.13 first. The first run needs internet for packages. Later runs reuse the environment. The local demo opens in your browser. Run `python run_demo.py` on other systems. No model keys are required.
+[Download the integration ZIP](https://github.com/charan32162/TasteAI/archive/refs/heads/main.zip), extract it and double-click **Start-TasteAI.cmd**. Install Python 3.12 or 3.13 first. The first run needs internet for packages. Later runs reuse the environment. The local demo opens in your browser. Run `python run_demo.py` on other systems. No model keys are required.
 
-![TasteAI home](docs/screenshots/landing.jpg)
+![TasteAI home](docs/screenshots/v3-desktop.jpg)
 
-## Try the v2 demonstration
+## Try the V3 demonstration
 
 Search for **spicy chicken biryani under ₹300**. The fictional catalog starts at ₹320 for that dish. Increase the limit to ₹400 and compare two options. Then try **vegetarian dinner under ₹250**, followed by **less spicy** and **no paneer**.
 
@@ -18,11 +30,11 @@ Search for **spicy chicken biryani under ₹300**. The fictional catalog starts 
 
 ![TasteAI desktop search](docs/screenshots/desktop.jpg)
 
-Open **What can I cook?** and try rice, coconut and ginger. Compare the listed ingredients, view similar dishes and use Quick setup to create a local taste profile. **Ranking lab** compares five methods and shows stage timings. It uses a simulated profile.
+Open **What can I cook?** and try rice, coconut and ginger. Compare the listed ingredients, view similar dishes and use Quick setup to create a local taste profile. **Ranking lab** compares five baseline methods and optional neural stages and shows stage timings. It uses a simulated profile.
 
 [Lab methodology](docs/LAB.md) · [Concurrency and metrics](docs/OPERATIONS.md) · [Mobile comparison](docs/screenshots/compare-mobile.jpg)
 
-![Ranking lab](docs/screenshots/ranking-lab.jpg)
+![Ranking lab](docs/screenshots/v3-lab.jpg)
 
 ## What is implemented
 

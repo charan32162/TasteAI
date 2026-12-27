@@ -68,6 +68,9 @@ def named_candidates(dishes, intent):
     from .rag import _terms
 
     first = intent["query"].split(",", 1)[0]
+    if re.search(r"\b(?:lekunda|vaddu)\b", first, re.I):
+        return dishes, False
+    first = re.sub(r"\b(?:only )?south indian\b", " ", first, flags=re.I)
     if not first or intent["recommendation_mode"] != "auto":
         return dishes, False
     # Exclusions must never turn into positive search terms.

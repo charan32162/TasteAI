@@ -21,6 +21,7 @@ COPY tasteai/alembic.ini ./tasteai/alembic.ini
 COPY tasteai/migrations ./tasteai/migrations
 COPY tasteai/web ./tasteai/web
 COPY tasteai/data/indian_demo_dishes.json ./tasteai/data/indian_demo_dishes.json
+COPY tasteai/data/usda.json ./tasteai/data/usda.json
 RUN python -c "from tasteai.providers import FictionalDemoProvider; assert len(FictionalDemoProvider().dishes()) == 1000"
 
 USER tasteai

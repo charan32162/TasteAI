@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300" fill="none">
+ <defs>
+  <g id="leaf"><path fill="#357855" d="M0 0Q-34-51 10-94Q51-33 0 0"/><path stroke="#b3ce73" stroke-width="2" d="M0 0L9-81M4-34L-9-50M5-43L20-59"/></g>
+  <g id="tomato"><circle r="32" fill="#bf4529"/><circle r="29" fill="#ff7543"/><path fill="#db3924" d="M0-23C-20-27-31-7-18 6Q-3 6 0-23M3-20Q-6 12 20 10Q31-10 3-20M-17 10Q3 36 18 14Z"/><path stroke-width="4" stroke-linecap="round" stroke="#ffcf72" d="M-10-13l-1-2M-16-7l-2-1M13-8l2-2M14-1h3M0 16v1"/></g>
+  <g id="grain"><path stroke="#d8ac60" stroke-linecap="round" stroke-width="3" d="M0 0l7 1M15-2l6-4M11 7l4 4M27 6l8-4M2 14l-5 5M19 19l8 3M36 14l4 5"/></g>
+  <g id="lime"><path fill="#7d9b43" d="M-48 0A48 48 0 0 0 48 0Z"/><path fill="#dbe888" stroke="#faf4cf" stroke-width="3" d="M-41 0A41 41 0 0 0 41 0ZM0 0L-33 24M0 0L-11 40M0 0L13 38M0 0L34 21"/></g>
+ </defs>
+ <path fill="#dd9a60" opacity=".18" d="M48 174C18 83 122 33 192 44S338 2 378 92S366 259 268 269S80 267 48 174"/>
+ <g transform="translate(221 146) rotate(-18)">
+  <rect x="-138" y="-89" width="267" height="190" rx="6" fill="#cc6138"/>
+  <path stroke="#f9b284" stroke-width="3" d="M-130-89V101M-124-89V101M115-89V101M121-89V101"/>
+ </g>
+ <use href="#leaf" transform="translate(113 124) rotate(-53)"/>
+ <use href="#leaf" transform="translate(112 126) rotate(-17)"/>
+ <use href="#leaf" transform="translate(310 195) rotate(125)"/>
+ <use href="#leaf" transform="translate(315 200) rotate(81) scale(.8)"/>
+ <circle cx="222" cy="161" r="127" fill="#56311a" opacity=".2"/>
+ <circle cx="213" cy="147" r="126" fill="#fffdf3"/>
+ <circle cx="213" cy="147" r="119" stroke="#27674e" stroke-width="3"/>
+ <circle cx="213" cy="147" r="106" fill="#153c31"/>
+ <circle cx="213" cy="147" r="99" fill="#f9dfaa"/>
+ <use href="#grain" x="137" y="107"/><use href="#grain" x="169" y="77"/><use href="#grain" x="121" y="139"/><use href="#grain" x="147" y="161"/><use href="#grain" x="176" y="126"/><use href="#grain" x="185" y="99"/>
+ <path fill="#dc6725" d="M193 201Q165 167 196 134T245 54Q321 80 310 167Q300 217 258 234Z"/>
+ <g fill="#ffbe58" stroke="#b95021" stroke-width="4" stroke-linejoin="round">
+  <path d="M235 95l31-12 10 29-31 10Z M260 137l30 8-6 33-31-9Z M206 146l26-14 13 30-29 13Z M224 185l30-6 6 27-28 9Z"/>
+ </g>
+ <use href="#tomato" transform="translate(182 205) rotate(-40)"/>
+ <use href="#tomato" transform="translate(144 176) scale(.7)"/>
+ <use href="#lime" transform="translate(208 56) rotate(28) scale(.83)"/>
+ <use href="#leaf" transform="translate(219 157) rotate(26) scale(.64)"/>
+ <use href="#leaf" transform="translate(220 157) rotate(-49) scale(.57)"/>
+ <use href="#leaf" transform="translate(219 154) rotate(194) scale(.56)"/>
+ <use href="#lime" transform="translate(339 248) rotate(-28) scale(.86)"/>
+ <path d="M29 170q30 33 58 18q-22 40-58-18" fill="#da4528"/>
+ <path d="M83 194q8-3 8-15" stroke="#47744d" stroke-width="5"/>
+</svg>

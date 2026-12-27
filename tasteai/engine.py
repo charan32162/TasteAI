@@ -1,10 +1,12 @@
 import json
+from functools import lru_cache
 import math
 import os
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from .learning import personalize
 from .models import Dish, FoodEvent, FoodMemory, TasteProfile
 
 DEFAULT_WEIGHTS = {"taste": 0.28, "intent": 0.42, "history": 0.13, "price": 0.10, "novelty": 0.07}
@@ -66,6 +68,7 @@ def intent_weights() -> dict[str, float]:
 def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     text = query.lower().replace("’", "'")
     text = re.sub(r"\b(?:exclude|excluding|skip|hold the)\b", "avoid", text)
+    text = re.sub(r"\b([a-z]+)\s+(?:lekunda|vaddu)\b", r"without \1. ", text)
     budget = None
     budget_target = None
     hard_matches = re.findall(
@@ -106,7 +109,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     excluded_proteins_set = set()
     for marker in negator_pattern.finditer(text):
         remainder = text[marker.end():]
-        boundary = re.search(r"[.;!?]|\b(?:but|maybe|just|instead|with)\b", remainder)
+        boundary = re.search(r"[.;!?]|\b(?:but|maybe|just|instead|only|with)\b", remainder)
         end = marker.end() + (boundary.start() if boundary else len(remainder))
         negative_spans.append((marker.start(), end))
         excluded_proteins_set.update(
@@ -147,7 +150,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     }
     for match in avoid_pattern.finditer(text):
         raw_phrase = match.group(1) or match.group(2) or ""
-        clause = re.split(r"\b(?:under|below|up to|around|with|but|for|less|too|today|please|maybe|just|instead)\b", raw_phrase)[0]
+        clause = re.split(r"\b(?:under|below|up to|around|with|but|for|less|too|today|please|maybe|just|instead|only)\b", raw_phrase)[0]
         for part in re.split(r"[,&]|\b(?:and|or)\b", clause):
             phrase = re.sub(r"^(?:no|avoid|without|any)\s+", "", part.strip())
             if phrase and phrase not in excluded_phrases and phrase not in excluded_proteins:
@@ -231,6 +234,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     ambiguous = not understood and bool(text.strip())
     return {
         "query": query.strip(),
+        "south_indian": bool(re.search(r"\bsouth indian\b", negative_text)),
         "meal_type": "main_course" if re.search(r"\b(?:lunch|dinner)\b", negative_text)
         else next((m for m in ("breakfast", "snack", "dessert", "beverage")
                    if re.search(rf"\b{m}s?\b", negative_text)), None),
@@ -399,6 +403,11 @@ def _excluded_terms(terms: list[str]) -> set[str]:
 _PROTEIN_ALIASES = {alias: protein for protein in PROTEINS for alias in _variants(protein)}
 
 
+@lru_cache(maxsize=1536)
+def _catalog_tokens(evidence):
+    return frozenset(re.findall(r"[a-z0-9]+", evidence.lower()))
+
+
 def _dish_proteins(dish: Dish, tokens: set[str]) -> set[str]:
     metadata_protein = dish.attributes.get("protein")
     proteins = {str(metadata_protein).lower()} if metadata_protein else set()
@@ -549,6 +558,10 @@ def rank_dishes(
     cheapest = min((d.price_inr for d in dishes if d.price_inr is not None), default=None) if intent.get("affordable") else None
     result = []
     for dish in dishes:
+        if intent.get("south_indian") and dish.cuisine not in {
+            "Andhra", "Telangana", "Tamil", "Karnataka", "Kerala", "South Indian"
+        }:
+            continue
         metadata = dish.attributes.get("dataset_metadata", {})
         if intent.get("meal_type") and metadata and metadata.get("meal_type") != intent["meal_type"]:
             continue
@@ -566,8 +579,8 @@ def rank_dishes(
         ):
             continue
         evidence = " ".join((dish.name, dish.description, dish.cuisine, *dish.ingredients))
-        tokens = set(re.findall(r"[a-z0-9]+", evidence.lower()))
-        proteins = _dish_proteins(dish, tokens)
+        tokens = _catalog_tokens(evidence)
+        proteins = _dish_proteins(dish, tokens) if vegetarian or intent.get("protein") or intent.get("exclude_proteins") else set()
         if vegetarian and (not dish.vegetarian or proteins & (_MEAT | {"egg"})):
             continue
         if intent.get("protein") and intent["protein"] not in proteins:
@@ -708,6 +721,7 @@ def rank_dishes(
             "explanation": explanation,
             "confidence_label": "heuristic estimate",
         })
+    personalize(result, dishes, profile, events, now, exploration, mode)
     ranked = sorted(result, key=lambda item: (-item["match_percent"], item["name"], item["dish_id"]))
     if mode not in {"different", "surprise"}:
         return ranked[:limit]

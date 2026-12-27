@@ -1,0 +1,1 @@
+Keep survey values separate from menus. Neural ranking stays optional because of CPU cost and false hits. Store no weights in Git. Refit personal scores from account-scoped feedback. The offline lab uses no account data.

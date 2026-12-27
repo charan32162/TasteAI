@@ -41,3 +41,8 @@
 #account-security input { width:100%; padding:10px; margin-top:6px; border:1px solid #bfcabb; border-radius:9px; font:inherit; }
 #close-account { margin-top:20px; color:#873f2d; line-height:1.5; }
 #security-status { color:#873f2d; }
+#setup-chips button, #setup-open { min-height:42px; }
+#setup-fields :is(input:not([type=checkbox]),select) { background:var(--white); }
+#setup-insights { background:var(--sage); }
+#setup-chips [aria-pressed=true] { background:#17553e; }
+@media(prefers-color-scheme:dark) { #setup-panel #setup-error { color:#ffb38d; } }

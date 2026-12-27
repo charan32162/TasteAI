@@ -123,7 +123,10 @@ jobs:
         run: |
           python -m pip install -r tasteai/requirements-dev.txt "playwright>=1.50,<2"
           python -m playwright install --with-deps chromium
+          npm install --no-save --package-lock=false axe-core@4.14.1
       - name: Verify the isolated desktop and mobile demo
+        env:
+          AXE_PATH: node_modules/axe-core/axe.min.js
         run: python -m tasteai.e2e.run
 
   postgres-migrations:

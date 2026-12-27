@@ -1,0 +1,200 @@
+{
+  "synthetic_profiles": 12,
+  "training_pool": 600,
+  "held_out_dishes": 400,
+  "interactions_per_profile": 8,
+  "macro": {
+    "baseline": {
+      "precision@10": 0.06667,
+      "ndcg@10": 0.07306,
+      "cuisines@10": 8
+    },
+    "learned": {
+      "precision@10": 0.14167,
+      "ndcg@10": 0.18187,
+      "cuisines@10": 7.08333
+    }
+  },
+  "cases": [
+    {
+      "target": "North Indian",
+      "feature": "cuisine",
+      "relevant": 34,
+      "baseline": {
+        "precision@10": 0.2,
+        "ndcg@10": 0.20483424751859086,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.4,
+        "ndcg@10": 0.39767223286316733,
+        "cuisines@10": 6
+      }
+    },
+    {
+      "target": "Tamil",
+      "feature": "cuisine",
+      "relevant": 28,
+      "baseline": {
+        "precision@10": 0.0,
+        "ndcg@10": 0.0,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.07839826897867533,
+        "cuisines@10": 8
+      }
+    },
+    {
+      "target": "Punjabi",
+      "feature": "cuisine",
+      "relevant": 25,
+      "baseline": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.06943122193677727,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.3,
+        "ndcg@10": 0.39375843764607193,
+        "cuisines@10": 6
+      }
+    },
+    {
+      "target": "Bengali",
+      "feature": "cuisine",
+      "relevant": 27,
+      "baseline": {
+        "precision@10": 0.0,
+        "ndcg@10": 0.0,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.08514311764162098,
+        "cuisines@10": 8
+      }
+    },
+    {
+      "target": "Maharashtrian",
+      "feature": "cuisine",
+      "relevant": 29,
+      "baseline": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.06362078819895171,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.22009176629808017,
+        "cuisines@10": 8
+      }
+    },
+    {
+      "target": "Karnataka",
+      "feature": "cuisine",
+      "relevant": 21,
+      "baseline": {
+        "precision@10": 0.0,
+        "ndcg@10": 0.0,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.0,
+        "ndcg@10": 0.0,
+        "cuisines@10": 8
+      }
+    },
+    {
+      "target": "rice",
+      "feature": "ingredient",
+      "relevant": 37,
+      "baseline": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.13886244387355454,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.2,
+        "ndcg@10": 0.28952298823485745,
+        "cuisines@10": 7
+      }
+    },
+    {
+      "target": "lentils",
+      "feature": "ingredient",
+      "relevant": 30,
+      "baseline": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.22009176629808017,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.2,
+        "ndcg@10": 0.28952298823485745,
+        "cuisines@10": 6
+      }
+    },
+    {
+      "target": "yogurt",
+      "feature": "ingredient",
+      "relevant": 21,
+      "baseline": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.08514311764162098,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.2,
+        "ndcg@10": 0.2082936658103318,
+        "cuisines@10": 7
+      }
+    },
+    {
+      "target": "onion",
+      "feature": "ingredient",
+      "relevant": 25,
+      "baseline": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.09478836436955078,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.1,
+        "ndcg@10": 0.22009176629808017,
+        "cuisines@10": 8
+      }
+    },
+    {
+      "target": "coconut",
+      "feature": "ingredient",
+      "relevant": 26,
+      "baseline": {
+        "precision@10": 0.0,
+        "ndcg@10": 0.0,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.0,
+        "ndcg@10": 0.0,
+        "cuisines@10": 7
+      }
+    },
+    {
+      "target": "milk",
+      "feature": "ingredient",
+      "relevant": 29,
+      "baseline": {
+        "precision@10": 0.0,
+        "ndcg@10": 0.0,
+        "cuisines@10": 8
+      },
+      "learned": {
+        "precision@10": 0.0,
+        "ndcg@10": 0.0,
+        "cuisines@10": 6
+      }
+    }
+  ]
+}

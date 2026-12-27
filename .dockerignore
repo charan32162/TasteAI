@@ -25,6 +25,7 @@
 **/*.sqlite3
 tasteai/data/*
 !tasteai/data/indian_demo_dishes.json
+!tasteai/data/usda.json
 tasteai/tests
 tasteai/evaluation
 *.pem
@@ -35,3 +36,4 @@ tasteai/evaluation
 *.tar
 *.tar.gz
 .tasteai-demo
+.neural

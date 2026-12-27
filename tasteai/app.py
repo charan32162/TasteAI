@@ -14,6 +14,8 @@ from alembic import command
 from alembic.config import Config
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as PathParam, Query, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, inspect, select, update
@@ -21,7 +23,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from .catalog_read import catalog_rows
 from .discovery import named_candidates, order_matches, shortlist
+from .food_reference import router as reference_router
 from .lab import router as lab_router
 from .operations import install_metrics, route_template
 from .database import DATABASE_URL, DEFAULT_DATABASE_URL, SessionLocal, engine, get_db
@@ -268,7 +272,16 @@ app = FastAPI(
 )
 WEB_DIR = Path(__file__).with_name("web")
 app.include_router(lab_router)
+app.include_router(reference_router)
 app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
+
+
+@app.exception_handler(RequestValidationError)
+async def private_validation_errors(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith(("/api/v1/auth/", "/api/v1/users/me/password", "/api/v1/users/me/close")):
+        return JSONResponse(status_code=422, content={"detail": "Check your email and password fields. New passwords require 10–128 characters."},
+                            headers={"Cache-Control": "no-store"})
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.middleware("http")
@@ -431,7 +444,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     intent = parse_intent(request_data.query, request_data.budget_max)
     if request_data.mode != "auto":
         intent["recommendation_mode"] = request_data.mode
-    dishes = db.scalars(select(Dish).options(joinedload(Dish.restaurant))).all()
+    dishes = catalog_rows(db)
     events = list(
         db.scalars(
             select(FoodEvent)
@@ -468,7 +481,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
             raise HTTPException(404, "Unknown demo dish")
         dishes, coverage = shortlist(dishes, request_data)
     has_food_intent = any((
-        catalog_filters, intent["dish_terms"], intent["meal_type"],
+        catalog_filters, intent["south_indian"], intent["dish_terms"], intent["meal_type"],
         intent["protein"], intent["exclude_proteins"], intent["spice_level"],
         intent["attribute_targets"], intent["vegetarian"], intent["budget_max"],
         intent["budget_target"], intent["avoid"], intent["affordable"],
@@ -477,7 +490,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     ))
     location_only = bool(intent["location_requested"] or intent["restaurant_discovery"]) and not has_food_intent
     evidence_result = None
-    if not catalog_filters and not location_only and not any(m.permanence == "explicit" for m in memories):
+    if not catalog_filters and not intent["south_indian"] and not location_only and not any(m.permanence == "explicit" for m in memories):
         evidence_result = search_menu_evidence(
             db,
             request_data.query,
@@ -1605,6 +1618,12 @@ def reset_preferences(db: Session = Depends(get_db), user: User = Depends(curren
 @app.delete("/api/v1/agent/history", status_code=204)
 def clear_conversation_memory(db: Session = Depends(get_db), user: User = Depends(current_user)):
     db.execute(delete(FoodMemory).where(FoodMemory.user_id == user.id, FoodMemory.kind == "conversation"))
+    db.commit()
+
+
+@app.delete("/api/v1/food/history/{event_id}", status_code=204)
+def remove_event(event_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    db.execute(delete(FoodEvent).where(FoodEvent.id == event_id, FoodEvent.user_id == user.id))
     db.commit()
 
 
