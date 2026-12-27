@@ -44,6 +44,8 @@ $env:TASTEAI_SECRET_KEY = (python -c "import secrets; print(secrets.token_urlsaf
 $env:POSTGRES_PASSWORD = (python -c "import secrets; print(secrets.token_urlsafe(24))")
 docker compose up -d db
 docker compose run --rm app python -m alembic -c tasteai/alembic.ini upgrade head
+# For a fresh, isolated demo database only, populate the fictional menu.
+docker compose run --rm app python -c "from tasteai.app import SessionLocal, seed_catalog; db = SessionLocal(); seed_catalog(db); db.close()"
 docker compose up -d app
 ```
 

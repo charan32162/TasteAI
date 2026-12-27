@@ -21,7 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from .database import SessionLocal, engine, get_db
+from .database import DATABASE_URL, DEFAULT_DATABASE_URL, SessionLocal, engine, get_db
 from .engine import (
     analyze_review_excerpts,
     capture_memory,
@@ -235,11 +235,21 @@ def seed_catalog(db: Session) -> None:
     logger.info("seeded fictional demo catalog: dishes=%d reviews=0", len(provider.dishes()))
 
 
+def auto_initialize_catalog() -> bool:
+    setting = os.getenv("TASTEAI_AUTO_CREATE_SCHEMA")
+    if setting is not None:
+        if setting.lower() not in {"true", "false"}:
+            raise RuntimeError("TASTEAI_AUTO_CREATE_SCHEMA must be true or false.")
+        return setting.lower() == "true"
+    return (os.getenv("TASTEAI_ENV", "development").lower() == "development"
+            and DATABASE_URL == DEFAULT_DATABASE_URL)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     validate_security_config()
     restaurant_provider_status()
-    if os.getenv("TASTEAI_AUTO_CREATE_SCHEMA", "false").lower() == "true":
+    if auto_initialize_catalog():
         migrate_schema()
         with SessionLocal() as db:
             seed_catalog(db)
