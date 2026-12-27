@@ -37,7 +37,10 @@ def main():
                     time.sleep(.25)
             else:
                 raise RuntimeError("Catalog never became ready")
-            for script in ("smoke", "setup_flow", "discovery", "account"):
+            scripts = ["smoke", "setup_flow", "discovery", "account"]
+            if env.get("AXE_PATH"):
+                scripts.append("accessibility")
+            for script in scripts:
                 subprocess.run([sys.executable, f"tasteai/e2e/{script}.py"], env=env, cwd=root,
                                check=True, timeout=120)
         finally:

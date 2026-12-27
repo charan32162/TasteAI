@@ -1,4 +1,4 @@
-"""Offline ASGI load probe. Run in a fresh process using python -m tasteai.evaluation.load."""
+"""Offline ASGI load probe. Run in a fresh process using python -m tasteai.evaluation.load_v3."""
 import asyncio
 import json
 import math

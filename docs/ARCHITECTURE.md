@@ -1,3 +1,26 @@
+# V3 request paths
+
+```mermaid
+flowchart TD
+  Browser --> API[FastAPI]
+  API --> Intent[Intent and refinements]
+  Intent --> Filters[Diet, price and exclusions]
+  Catalog[Public catalog snapshots] --> Filters
+  Filters --> Rank[Eligible ranking]
+  Feedback[Account feedback] --> Ridge[Decayed ridge model]
+  Ridge --> Rank
+  Rank --> Results[Results and explanations]
+  API --> Evidence[Approved menu search]
+  Evidence --> Gate[Freshness and conflict checks]
+  Gate --> Results
+  API --> Reference[Separate USDA lookup]
+  API --> Lab[Ranking lab]
+  Lab --> Local[BM25 and LSA]
+  Lab --> Optional[Optional MiniLM and cross-encoder]
+```
+
+Reference foods cannot supply restaurant facts. The lab measures raw rankings in isolation. Only public catalog data and document vectors are reused across users.
+
 # TasteAI architecture
 
 ```mermaid

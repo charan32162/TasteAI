@@ -1,5 +1,7 @@
 # TasteAI data sources and rights
 
+V3 adds a separate [USDA CC0 reference extract](docs/DATA_SOURCES.md) with 186 foods.
+
 **Updated:** 2026-10-21
 Only sources actually used or implemented are described as such. Provider rules and licenses must be rechecked before enabling a live integration.
 
