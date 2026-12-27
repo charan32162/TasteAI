@@ -27,6 +27,14 @@ class RegisterRequest(BaseModel):
         return value.lower()
 
 
+class VerifyAccount(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+
+
+class ChangePassword(VerifyAccount):
+    new_password: str = Field(min_length=10, max_length=128)
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str = Field(min_length=1, max_length=128)

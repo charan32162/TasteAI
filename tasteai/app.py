@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as PathParam, Query, Request, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import delete, inspect, select
+from sqlalchemy import delete, inspect, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -107,7 +107,8 @@ from .schemas import (
     TasteTransferRequest,
     TasteProfileUpdate,
 )
-from .security import create_access_token, decode_access_token, hash_password, validate_security_config, verify_password
+from .schemas import ChangePassword, VerifyAccount
+from .security import create_access_token, decode_session, hash_password, validate_security_config, verify_password
 
 load_dotenv(Path(__file__).with_name(".env"))
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -303,6 +304,8 @@ async def log_request(request: Request, call_next):
     response.headers["X-Request-ID"] = request_id
     if remaining is not None:
         response.headers["X-RateLimit-Remaining"] = str(remaining)
+    if request.headers.get("authorization") or request.url.path.startswith("/api/v1/auth/"):
+        response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Response-Time-ms"] = str(elapsed_ms)
     return response
 
@@ -313,11 +316,12 @@ def optional_current_user(request: Request, db: Session = Depends(get_db)) -> Us
         return None
     if not header.startswith("Bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in to continue.")
-    user_id = decode_access_token(header[7:])
-    if user_id is None:
+    session = decode_session(header[7:])
+    if session is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your session is invalid or expired.")
+    user_id, version = session
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.session_version != version:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your account is no longer available.")
     return user
 
@@ -649,7 +653,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     except IntegrityError as error:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with that email already exists.") from error
-    return {"access_token": create_access_token(user.id), "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email}}
+    return {"access_token": create_access_token(user.id, user.session_version), "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email}}
 
 
 @app.post("/api/v1/auth/login")
@@ -657,7 +661,45 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == body.email.lower().strip()))
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email or password is incorrect.")
-    return {"access_token": create_access_token(user.id), "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email}}
+    return {"access_token": create_access_token(user.id, user.session_version), "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email}}
+
+
+def rotate_sessions(db: Session, user: User, **changes) -> None:
+    # Concurrent password updates must not silently overwrite one another.
+    result = db.execute(update(User).where(
+        User.id == user.id, User.session_version == user.session_version
+    ).values(session_version=User.session_version + 1, **changes))
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Account changed. Sign in again.")
+
+
+@app.post("/api/v1/users/me/sign-out-all", status_code=204)
+def sign_out_all(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    rotate_sessions(db, user)
+    db.commit()
+
+
+@app.post("/api/v1/users/me/password", status_code=204)
+def change_password(body: ChangePassword, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(403, "Current password is incorrect.")
+    if body.current_password == body.new_password:
+        raise HTTPException(400, "Choose a different password.")
+    rotate_sessions(db, user, password_hash=hash_password(body.new_password))
+    db.commit()
+
+
+@app.post("/api/v1/users/me/close", status_code=204)
+def close_account(body: VerifyAccount, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(403, "Current password is incorrect.")
+    # Preserve a disabled ID for reviewer attribution and prevent SQLite ID reuse.
+    rotate_sessions(db, user, name="Closed account", email=f"closed-{uuid4().hex}@invalid.invalid",
+                    password_hash="disabled")
+    for model in (FoodEvent, FoodMemory, TasteProfile):
+        db.execute(delete(model).where(model.user_id == user.id))
+    db.commit()
 
 
 @app.get("/api/v1/users/me")

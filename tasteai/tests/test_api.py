@@ -46,6 +46,45 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_password_rotation_revocation_and_scoped_closure(self):
+        headers = self.register()
+        other = self.register("second@example.test")
+        path = "/api/v1/users/me"
+        login = "/api/v1/auth/login"
+        credentials = {"email": "taster@example.test", "password": "TastyFood!123"}
+        original = self.client.get(path, headers=headers).json()["id"]
+        self.assertEqual(self.client.post(path + "/close", headers=headers,
+                                          json={"current_password": "wrong"}).status_code, 403)
+        result = self.client.post(path + "/password", headers=headers,
+                                  json={"current_password": credentials["password"], "new_password": "Different!123"})
+        self.assertEqual(result.status_code, 204)
+        self.assertEqual(self.client.get(path, headers=headers).status_code, 401)
+        self.assertEqual(self.client.post(login, json=credentials).status_code, 401)
+        credentials["password"] = "Different!123"
+
+        def sign_in():
+            result = self.client.post(login, json=credentials)
+            self.assertIn("no-store", result.headers["Cache-Control"])
+            return {"Authorization": "Bearer " + result.json()["access_token"]}
+
+        current = sign_in()
+        self.assertEqual(self.client.post(path + "/sign-out-all", headers=current).status_code, 204)
+        self.assertEqual(self.client.get(path, headers=current).status_code, 401)
+        current = sign_in()
+        self.client.post("/api/v1/food/feedback", headers=current, json={"action": "save", "dish_id": "dish-0001"})
+        self.assertEqual(self.client.post(path + "/close", headers=current,
+                                          json={"current_password": credentials["password"]}).status_code, 204)
+        self.assertEqual(self.client.get(path, headers=current).status_code, 401)
+        self.assertEqual(self.client.get(path, headers=other).status_code, 200)
+        self.assertEqual(self.client.post(login, json=credentials).status_code, 401)
+        from tasteai.models import TasteProfile, FoodMemory, FoodEvent, User
+        with TestSession() as db:
+            self.assertEqual(db.get(User, original).password_hash, "disabled")
+            for model in (TasteProfile, FoodMemory, FoodEvent):
+                self.assertFalse(db.query(model).filter_by(user_id=original).count())
+        replacement = self.register()
+        self.assertNotEqual(self.client.get(path, headers=replacement).json()["id"], original)
+
     def test_pantry_and_similarity_only_rerank_eligible_dishes(self):
         payload = {"pantry": [" Rice ", "rice", "ginger"], "query": "vegetarian under 250"}
         path = "/api/v1/food/search"
@@ -451,7 +490,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(privacy.status_code, 200)
         self.assertIn("Privacy Policy — TasteAI", privacy.text)
         self.assertIn("area search", privacy.text)
-        self.assertIn("does not provide self-service deletion for accounts or menu photos", privacy.text)
+        self.assertIn("Account closure disables login, replaces the account name and email", privacy.text)
         self.assertIn("2200032162cseh@gmail.com", privacy.text)
 
     def test_httpx_request_logs_do_not_record_location_query_urls(self):

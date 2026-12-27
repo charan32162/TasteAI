@@ -1,0 +1,65 @@
+"""Exercise the lifecycle of a newly created random local test account."""
+import os
+import secrets
+from urllib.parse import urlparse
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def run():
+    url = os.getenv("DEMO_URL", "http://127.0.0.1:8000")
+    if urlparse(url).hostname not in ("127.0.0.1", "localhost"):
+        raise ValueError("Provide an isolated local demo server")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        page = browser.new_page()
+        page.set_default_timeout(8000)
+        email = secrets.token_hex(12) + "@example.test"
+        password = secrets.token_urlsafe(24)
+        updated = secrets.token_urlsafe(24)
+        page.goto(url)
+
+        def authenticate(secret, signup=False):
+            page.click("#auth-action")
+            if signup:
+                page.click("#auth-switch")
+                page.fill("#auth-name", "Test account")
+            page.fill("#auth-email", email)
+            page.fill("#auth-password", secret)
+            page.click("#auth-submit")
+            expect(page.locator("#setup-open")).to_have_text("My account")
+
+        authenticate(password, signup=True)
+        with page.expect_response("**/food/feedback") as response:
+            page.click("#best-result [data-action=save]")
+        assert response.value.ok
+        page.click("[data-view=saved]")
+        page.click("[data-unsave]")
+        expect(page.locator("#saved-list")).to_contain_text("Nothing saved")
+        page.click("#setup-open")
+        page.click("#account-security > summary")
+        page.fill("#password-old", password)
+        page.fill("#password-new", updated)
+        page.click("#change-password button")
+        expect(page.locator("#setup-open")).to_have_text("Quick setup")
+        authenticate(updated)
+        page.click("#setup-open")
+        page.click("#account-security > summary")
+        page.click("#end-sessions")
+        expect(page.locator("#setup-open")).to_have_text("Quick setup")
+        authenticate(updated)
+        page.click("#setup-open")
+        page.click("#account-security > summary")
+        page.click("#close-account summary")
+        page.fill("#close-password", updated)
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_response("**/users/me/close") as closed:
+            page.click("#confirm-close button")
+        assert closed.value.status == 204
+        expect(page.locator("#setup-open")).to_have_text("Quick setup")
+        browser.close()
+        print("Test account lifecycle passed")
+
+
+if __name__ == "__main__":
+    run()

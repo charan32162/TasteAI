@@ -75,9 +75,55 @@
           </div>
         </fieldset>
       </form>
+      <details id="account-security">
+        <summary>Password and sessions</summary>
+        <form id="change-password">
+          <label>Current password<input id="password-old" type="password" autocomplete="current-password" required maxlength="128"></label>
+          <label>New password · 10 characters minimum<input id="password-new" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+          <button class="button-secondary">Update password and sign out</button>
+        </form>
+        <button type="button" id="end-sessions" class="text-button">Sign out on all devices</button>
+        <details id="close-account">
+          <summary>Close my account</summary>
+          <p>Closing removes your login, preferences, saves, history and food memories. A disabled account ID, contributed menu records and uploaded photos may remain. This cannot be undone.</p>
+          <form id="confirm-close">
+            <label>Confirm current password<input type="password" id="close-password" required autocomplete="current-password" maxlength="128"></label>
+            <button class="button-secondary">Close account permanently</button>
+          </form>
+        </details>
+        <p id="security-status" role="alert"></p>
+      </details>
       <footer><a href="/privacy" target="_blank" rel="noopener">Privacy policy ↗</a>
         <button type="button" class="text-button" id="setup-signout">Sign out of this tab</button></footer>
     </section>`;
+  panel.addEventListener("close", () => {
+    $("#change-password").reset();
+    $("#confirm-close").reset();
+    $("#account-security").open = false;
+    $("#close-account").open = false;
+    $("#security-status").textContent = "";
+  });
+  async function accountAction(path, data, button) {
+    button.disabled = true;
+    try {
+      await api("/api/v1/users/me/" + path, {method: "POST", body: JSON.stringify(data)});
+      signOut(false);
+    } catch (error) {
+      $("#security-status").textContent = error.message;
+      button.disabled = false;
+    }
+  }
+  $("#change-password").onsubmit = event => {
+    event.preventDefault();
+    accountAction("password", {current_password: $("#password-old").value, new_password: $("#password-new").value}, event.submitter);
+  };
+  $("#end-sessions").onclick = event => accountAction("sign-out-all", {}, event.currentTarget);
+  $("#confirm-close").onsubmit = event => {
+    event.preventDefault();
+    if (confirm("Permanently close this account and remove personal food data?")) {
+      accountAction("close", {current_password: $("#close-password").value}, event.submitter);
+    }
+  };
   const close = () => panel.close();
   ["close", "skip", "cancel"].forEach(id => $("#setup-" + id).addEventListener("click", close));
   $("#setup-signout").onclick = () => signOut();

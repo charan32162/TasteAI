@@ -35,3 +35,9 @@
   #setup-panel { padding-inline: 16px; }
   .setup-pair { grid-template-columns: 1fr; gap: 0; }
 }
+#account-security { margin:20px 0; font-size:.88rem; }
+#account-security summary { cursor:pointer; font-weight:600; }
+#account-security form { display:grid; gap:12px; margin:16px 0; }
+#account-security input { width:100%; padding:10px; margin-top:6px; border:1px solid #bfcabb; border-radius:9px; font:inherit; }
+#close-account { margin-top:20px; color:#873f2d; line-height:1.5; }
+#security-status { color:#873f2d; }
