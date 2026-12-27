@@ -1,3 +1,0 @@
-Keep SQLite for offline use and PostgreSQL for deployment. Retain the existing static client and provider interfaces to avoid breaking installed clients.
-Use BM25 offline. Hashed vectors lost reciprocal rank in synthetic comparisons. Keep real embeddings opt-in. Apply cuisine diversity only after hard filters in surprise and different modes.
-Keep the demo portable with an isolated environment, separate demo database and loopback binding. Use local 48-dimensional latent vectors for similarity. Keep BM25 for first-hit evidence ranking based on measured results. Persist a session version to revoke previously issued tokens.

@@ -1,4 +1,6 @@
 """Catalog-only filters. Never use similarity to bypass rank_dishes eligibility."""
+from functools import lru_cache
+
 from .models import Dish
 from .schemas import FoodSearchRequest
 
@@ -61,24 +63,35 @@ def order_matches(rows, coverage, seed, limit):
     return rows[:limit]
 
 
+@lru_cache(maxsize=1536)
+def _menu_terms(name, cuisine, ingredients):
+    """Cache public fields by content, never a user query or a ranked list."""
+    from .rag import _terms
+    title = frozenset(_terms(name))
+    return title, title.union(_terms(" ".join([cuisine, *ingredients])))
+
+
 def named_candidates(dishes, intent):
     """Resolve the original dish phrase separately from comma-separated refinements."""
     import re
     from .evidence_discovery import extract_requested_dish
     from .rag import _terms
 
-    first = intent["query"].split(",", 1)[0]
+    from .budget import parse_budget
+    cleaned, *_ = parse_budget(intent["query"].lower())
+    first = cleaned.split(",", 1)[0]
     if re.search(r"\b(?:lekunda|vaddu)\b", first, re.I):
         return dishes, False
+    first = re.sub(r"\b(?:\w+ nahi chahiye|pure|another|lo|manchi|kavali|kuch|dikhao|ga|undali)\b", " ", first, flags=re.I)
     first = re.sub(r"\b(?:only )?south indian\b", " ", first, flags=re.I)
     if not first or intent["recommendation_mode"] != "auto":
         return dishes, False
     # Exclusions must never turn into positive search terms.
-    first = re.split(r"\b(?:avoid|never|without|no|exclude|skip|not|don't)\b", first, flags=re.I)[0]
+    first = re.split(r"\b(?:avoid|remove|never|without|no|exclude|skip|not|don't)\b", first, flags=re.I)[0]
     phrase = extract_requested_dish(first, intent)
     ignored = {"dinner", "lunch", "breakfast", "snack", "dessert", "beverage", "snacks",
                "with", "and", "or", "less", "more", "very", "extra", "high", "low", "oil",
-               "meal", "meals", "new", "options", "anything", "menu", "dishes", "show",
+               "meal", "meals", "new", "options", "anything", "menu", "dishes", "show", "but", "only",
                "enjoy", "usually", "usual", "make", "cook", "much", "best", "budget", "taste"}
     tokens = set(_terms(phrase)) - ignored
     if not tokens or intent["unsupported_constraints"] or intent["contradictions"]:
@@ -88,10 +101,10 @@ def named_candidates(dishes, intent):
     exact = []
     matches = []
     for dish in dishes:
-        title = set(_terms(dish.name))
+        title, terms = _menu_terms(dish.name, dish.cuisine, tuple(dish.ingredients))
         if title == tokens:
             exact.append(dish)
-        elif tokens <= title | set(_terms(" ".join([dish.cuisine, *dish.ingredients]))):
+        elif tokens <= terms:
             matches.append(dish)
     if exact or matches:
         return exact or matches, True

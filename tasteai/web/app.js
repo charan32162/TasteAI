@@ -136,14 +136,14 @@ function renderCard(item, interactive = signedIn(), bestMatch = false, saved = f
   const actions = saved ? `<button class="button-secondary" data-unsave="${escapeHtml(item.dish_id)}">Remove from saved</button>` : interactive ? `
     <div class="card-actions">
       <button class="button-primary" data-action="tried" ${feedbackTarget}>I tried it</button>
-      <button class="icon-action" data-action="save" ${feedbackTarget} aria-label="Save ${escapeHtml(item.name)}">♡</button>
-      <button class="icon-action" data-action="reject" ${feedbackTarget} aria-label="Not for me: ${escapeHtml(item.name)}">×</button>
+      <button class="icon-action" data-action="save" ${feedbackTarget} aria-label="Save ${escapeHtml(item.name)}"><span aria-hidden="true">♡</span></button>
+      <button class="icon-action" data-action="reject" ${feedbackTarget} aria-label="Not for me: ${escapeHtml(item.name)}"><span aria-hidden="true">×</span></button>
     </div>
   ` : `
     <div class="card-actions guest-card-actions">
       <button class="button-primary" data-guest-action="tried" data-id="${escapeHtml(item.dish_id)}">${guestTried ? "Tried ✓" : "I've tried it"}</button>
       <button class="button-secondary" data-card-signin>Save</button>
-      <button class="icon-action" data-guest-action="reject" data-id="${escapeHtml(item.dish_id)}" aria-label="Hide ${escapeHtml(item.name)} for this session">×</button>
+      <button class="icon-action" data-guest-action="reject" data-id="${escapeHtml(item.dish_id)}" aria-label="Hide ${escapeHtml(item.name)} for this session"><span aria-hidden="true">×</span></button>
     </div>
     <p class="session-note">${guestTried ? "Noted for this session only." : "Guest feedback stays in this browser session. Sign in to save it."}</p>
   `;
@@ -248,7 +248,8 @@ async function discover(query = "", scrollToResults = true) {
     renderPipeline(result.pipeline);
     const intent = result.intent;
     state.ceiling = intent.budget_max;
-    const tags = [intent.south_indian && "South Indian", intent.vegan ? "Vegan" : intent.vegetarian ? "Vegetarian" : "",
+    const tags = [intent.south_indian && "South Indian", intent.vegan ? "Vegan" : intent.vegetarian ? "Vegetarian" : intent.non_vegetarian ? "Non-vegetarian" : "",
+      intent.budget_min != null ? "From ₹" + intent.budget_min : "",
       intent.budget_max != null ? "Up to ₹" + intent.budget_max : "",
       intent.spice_level && intent.spice_level + " spice",
       body.cuisine, (body.meal || intent.meal_type)?.replaceAll("_", " "),
@@ -468,7 +469,7 @@ async function saveTasteProfile() {
 async function loadMemories() {
   const memories = await api("/api/v1/food-memory");
   $("#memories-list").innerHTML = memories.length ? memories.map((memory) => `
-    <article class="memory-row"><span class="memory-kind">${escapeHtml(memory.permanence)}</span><div><strong>${escapeHtml(memory.subject)}</strong><p>${escapeHtml(memory.detail)}</p></div><button class="icon-action" data-delete-memory="${memory.id}" aria-label="Forget this">×</button></article>
+    <article class="memory-row"><span class="memory-kind">${escapeHtml(memory.permanence)}</span><div><strong>${escapeHtml(memory.subject)}</strong><p>${escapeHtml(memory.detail)}</p></div><button class="icon-action" data-delete-memory="${memory.id}" aria-label="Forget this"><span aria-hidden="true">×</span></button></article>
   `).join("") : `<p class="muted-copy">No food memories yet. Tell us what to keep in mind.</p>`;
 }
 
@@ -519,7 +520,8 @@ function parseGroupParticipants(text) {
     const separator = line.indexOf(":");
     const name = separator > 0 ? line.slice(0, separator).trim() : `Attendee ${index + 1}`;
     const query = separator > 0 ? line.slice(separator + 1).trim() : line;
-    const restrictions = [...query.matchAll(/\b(vegetarian|vegan|plant-based)\b/gi)].map((match) => match[1].toLowerCase());
+    const dietText = query.replace(/\bnon[- ]?veg(?:etarian)?\b/gi, "");
+    const restrictions = [...dietText.matchAll(/\b(vegetarian|vegan|plant-based)\b/gi)].map((match) => match[1].toLowerCase());
     const ingredientExclusions = [...query.matchAll(/\b(?:no|avoid|without|not)\s+(?:the\s+)?([a-z][a-z -]{1,24})/gi)]
       .map((match) => match[1].split(/\b(?:under|below|with|and|but|for)\b|[,.;!?]/i)[0].trim())
       .filter(Boolean);
@@ -971,7 +973,19 @@ $("#refine").addEventListener("submit", event => {
     }
     follow += ", under ₹" + (best.price_inr - 1);
   }
-  const combined = follow ? state.lastQuery + ", " + follow : state.lastQuery;
+  if (/^forget my previous preference[.!]?$/i.test(follow)) {
+    state.similar = null;
+    $("#search-input").value = "";
+    return discover("");
+  }
+  let previous = state.lastQuery;
+  // Only an explicit switch replaces the current search diet. Saved profile
+  // restrictions are still enforced independently by the server.
+  if (/^(?:same budget but |switch to |instead )(?:non[- ]?veg(?:etarian)?|veg(?:etarian)?|vegan)$/i.test(follow)) {
+    previous = previous.replace(/\b(?:non[- ]?veg(?:etarian)?|veg(?:etarian)?|vegan|plant-based)\b/gi, "");
+    follow = follow.replace(/^(?:same budget but |switch to |instead )/i, "");
+  }
+  const combined = follow ? previous + ", " + follow : previous;
   if (combined.length > 500) {
     $("#refine-note").textContent = "Combined searches can use up to 500 characters. Shorten your request.";
     return;

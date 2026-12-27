@@ -11,7 +11,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .engine import parse_intent
+from .budget import parse_budget
+from .engine import NON_VEG, parse_intent
 from .menu_evidence import normalize_dish_name, restaurants_with_dish_evidence
 from .models import CanonicalDish, DishAlias, TasteProfile
 
@@ -61,14 +62,8 @@ def evidence_stale_policy() -> str:
 def extract_requested_dish(query: str, intent: dict[str, Any] | None = None) -> str:
     if not isinstance(query, str):
         return ""
-    cleaned = query.casefold()
-    cleaned = re.sub(
-        r"\b(?:under|below|up to|upto|within|maximum|max|no more than|not more than|"
-        r"budget(?:\s+of)?|around|about|roughly)\s*(?:₹\s*|rs\.?\s*)?\d{1,5}\b",
-        " ",
-        cleaned,
-    )
-    cleaned = re.sub(r"(?:₹\s*|rs\.?\s*)\d{1,5}\b", " ", cleaned)
+    cleaned, *_ = parse_budget(query.casefold())
+    cleaned = NON_VEG.sub(" ", cleaned)
     cleaned = re.sub(
         r"\b(?:no|without|avoid|never)\s+(?:any\s+)?[a-z][a-z -]{0,40}?"
         r"\b(?:in|on|from)\b\s+",
@@ -261,6 +256,11 @@ def search_menu_evidence(
                 exclude("stale_price")
                 continue
             price_status = _within_budget(candidate["price"], intent["budget_max"])
+            if intent.get("budget_min"):
+                floor = candidate["price"]["amount"] or candidate["price"]["minimum"]
+                if floor is None or Decimal(floor) < intent["budget_min"]:
+                    exclude("minimum_price_unverified")
+                    continue
             if price_status != "eligible":
                 exclude(price_status)
                 continue
@@ -553,6 +553,10 @@ def _hard_constraint_failure(
     intent: dict[str, Any],
     profile_dietary: set[str],
 ) -> str | None:
+    if intent.get("non_vegetarian"):
+        label = (candidate["dish"]["food_type"] or "").casefold().strip().replace("-", " ")
+        if label not in {"non veg", "non vegetarian", "nonveg"} or _explicitly_vegetarian(candidate):
+            return "dietary_status_unknown"
     if intent["vegetarian"] or profile_dietary & {"vegetarian", "vegan", "plant-based"}:
         if not _explicitly_vegetarian(candidate):
             return "dietary_status_unknown"

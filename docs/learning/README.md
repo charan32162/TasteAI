@@ -39,3 +39,7 @@ The [recorded experiment](results.json) sorts 1,000 fictional dishes by SHA-256 
 | Distinct cuisines@10 | 8.00 | 7.08 |
 
 Synthetic relevance improved and cuisine coverage fell. Attribute-derived labels favor a model that can observe those attributes. These results do not establish real-world relevance, satisfaction or causal lift. There is no suitable population interaction log for collaborative filtering or supervised learning-to-rank. A future consented temporal split should compare against the existing hand-tuned and learned components with exposure bias documented. This model applies to catalog dishes, excluding approved-menu evidence records without a matching catalog ID.
+
+## Diversity comparison
+
+Running `python -m tasteai.evaluation.learning` also applies the existing three-point cuisine promotion rule to the learned ranking. Distinct cuisines at ten increased from 7.08 to 9.17. Precision@10 fell from 0.14167 to 0.11667 and NDCG@10 fell from 0.18187 to 0.16024. Discovery keeps promotion in the exploratory modes.

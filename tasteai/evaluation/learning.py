@@ -5,7 +5,7 @@ import math
 from datetime import datetime, timedelta, timezone
 from statistics import mean
 
-from tasteai.engine import parse_intent, rank_dishes
+from tasteai.engine import diversify, parse_intent, rank_dishes
 from tasteai.learning import personalize
 from tasteai.models import Dish, FoodEvent, Restaurant, TasteProfile
 from tasteai.providers import FictionalDemoProvider
@@ -54,12 +54,13 @@ def evaluate():
         personalize(rows, dishes, profile, events, NOW, .3, "auto")
         rows.sort(key=lambda item: (-item["match_percent"], item["name"], item["dish_id"]))
         scores.append({"target": target, "feature": feature, "relevant": len(labels),
-                       "baseline": baseline, "learned": metrics(rows, labels)})
+                       "baseline": baseline, "learned": metrics(rows, labels),
+                       "diverse": metrics(diversify(rows, 10), labels)})
     return {
         "synthetic_profiles": len(scores), "training_pool": len(training),
         "held_out_dishes": len(holdout), "interactions_per_profile": 8,
         "macro": {variant: {metric: round(mean(row[variant][metric] for row in scores), 5)
-                            for metric in scores[0][variant]} for variant in ("baseline", "learned")},
+                            for metric in scores[0][variant]} for variant in ("baseline", "learned", "diverse")},
         "cases": scores,
     }
 

@@ -21,7 +21,7 @@ Local checks ran 241 tests with 239 passes and two opt-in skips. All five option
 | Retrieval | Token overlap and local feature hashing | BM25, aliases, optional semantic rank fusion, abstention on unverifiable restrictions |
 | Evidence | Existing synthetic regression suite | Added ranking, preference, latency and Chromium checks |
 
-[Architecture](ARCHITECTURE.md) · [Results](evaluation/RESULTS.md) · [Verification](progress/TEST_RESULTS.md) · [Setup](LOCAL_SETUP.md) · [Limits](LIMITATIONS.md) · [Demo](portfolio/DEMO_SCRIPT.md)
+[Architecture](ARCHITECTURE.md) · [Results](evaluation/RESULTS.md) · [Verification](TESTING.md) · [Setup](LOCAL_SETUP.md) · [Limits](LIMITATIONS.md) · [Demo](DEMO.md)
 
 ![Discovery](screenshots/desktop.jpg)
 

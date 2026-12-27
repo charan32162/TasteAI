@@ -35,3 +35,22 @@ The earlier synthetic corpus sampled 77 exact catalog names among 107 requests, 
 This is a raw retrieval comparison before eligibility gates. Stage times are incremental, not standalone request latency. The spice-profile ablation uses the existing LSA hybrid with synthetic targets. It measures no real user satisfaction. Labels require exact ingredient tags, so valid substitutes may be penalized. Neural retrieval returned results on every empty-label test case. Cross-encoding improved first-hit quality but added significant CPU latency, reinforcing opt-in use with hard filters. Linux peak RSS was 210,328 KiB with cached vectors. ONNX Runtime 1.32.0 and tokenizers 0.23.3 ran with one inference thread.
 
 [Grounding checks](grounding.json) separately apply the actual discovery ranker to 12 curated prompts. They inspect specific hard conditions, citation IDs, names and prices only. They do not validate all factual claims, food safety or the complete language space.
+
+## Abstention and coverage
+
+Of the 128 test requests, 119 have one or more relevant dishes and contribute to ranking metrics. Nine have empty relevance sets. Eight were deliberate no-match cases. The ninth, “now I want mild chilli dishes”, has no matching record under the spice and ingredient predicates.
+
+The `supported` comparison checks the raw cross-encoder top ten against discovery constraints and requires a shared indexed term after alias normalization and removal of common connecting words. It preserves order without refilling the list. In the interactive lab, eligibility is applied before retrieval, so its candidate pool can differ. No score threshold was fitted. The raw columns remain visible.
+
+| Held-out measure | Raw cross-encoder | Filtered |
+|---|---:|---:|
+| Correct abstentions | 0/9 | 8/9 |
+| False positives on empty queries | 9/9 | 1/9 |
+| Coverage of answerable queries | 119/119 | 95/119 |
+| False abstentions | 0/119 | 24/119 |
+| MRR@10 | 0.66235 | 0.62115 |
+| NDCG@10 | 0.52363 | 0.48612 |
+| Precision@5 | 0.52269 | 0.48908 |
+| Recall@10 | 0.31853 | 0.29256 |
+
+The filter abstained correctly on five of six empty validation cases. On the local CPU run its incremental median time was 0.82 ms. Shared terms can miss translations and misspellings or match irrelevant words. This remains a diagnostic option. Reproduce with `python -m tasteai.evaluation.v3` after model setup.

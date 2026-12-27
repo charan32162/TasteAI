@@ -131,22 +131,38 @@ def similar_scores(dish_id: str) -> dict[str, float]:
     return {item.id: float(score) for item, score in zip(index.items, scores)}
 
 
-@router.post("/api/v1/lab/compare")
-def compare(request: Experiment):
-    start = perf_counter()
-    index = catalog_index()
-    intent = parse_intent(request.query, request.budget_max)
+def eligible_ids(index, intent, items):
+    """Apply discovery constraints before showing any experimental results."""
     # Reuse the real discovery gates without loading an account, DB session or history.
     profile = SimpleNamespace(features={}, feature_provenance={}, preferred_cuisines=[],
                               liked_ingredients=[], disliked_ingredients=[], dietary_restrictions=[])
     demo = SimpleNamespace(name="Demo Kitchen 01")
     candidates = [SimpleNamespace(**vars(item), restaurant=demo, source_label="fictional demo")
-                  for item in index.items]
+                  for item in items]
     qualified = rank_dishes(candidates, profile, [], [], intent, limit=len(candidates))
-    eligible = {index.lookup[row["dish_id"]] for row in qualified}
+    return {index.lookup[row["dish_id"]] for row in qualified}
+
+
+def supported_hits(index, query, hits, eligible):
+    """Require a shared food term. Never treat a model score as proof of a match."""
+    terms = set(_terms(query)) - {"and", "or", "in", "with", "of", "the", "a", "for", "no", "without"}
+    return [(i, score) for i, score in hits
+            if i in eligible and not terms.isdisjoint(index.lexical.counts[i])]
+
+
+@router.post("/api/v1/lab/compare")
+def compare(request: Experiment):
+    start = perf_counter()
+    index = catalog_index()
+    intent = parse_intent(request.query, request.budget_max)
+    eligible = eligible_ids(index, intent, index.items)
     rows, timings = index.compare(request.query, eligible, request.spice)
     from .neural import optional_compare
     neural = optional_compare(index, request.query, eligible, rows, timings)
+    if "cross" in rows:
+        gate_start = perf_counter()
+        rows["supported"] = supported_hits(index, request.query, rows["cross"], eligible)
+        timings["supported"] = round(1000 * (perf_counter() - gate_start), 3)
     columns = {}
     for method, ranked in rows.items():
         columns[method] = []
@@ -155,6 +171,6 @@ def compare(request: Experiment):
             columns[method].append(dict(id=item.id, name=item.name, price=item.price_inr,
                                         spice=item.attributes["spice"], score=round(score, 4),
                                         terms=sorted(set(_terms(request.query)) & index.lexical.counts[i].keys())))
-    return dict(neural=neural, source="fictional_demo", dimensions=DIM, catalog=len(candidates),
+    return dict(neural=neural, source="fictional_demo", dimensions=DIM, catalog=len(index.items),
                 eligible=len(eligible), methods=columns, stage_ms=timings,
                 total_ms=round(1000 * (perf_counter() - start), 2))

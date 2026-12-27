@@ -1,40 +1,44 @@
 # TasteAI
 
-TasteAI is a local-first FastAPI food-intelligence application for personalized, explainable recommendations. It combines deterministic intent parsing, hard dietary and budget constraints, Taste DNA personalization, approved menu evidence, bounded RAG retrieval, grounded explanations, and a typed read-only agent flow.
+Find dishes within a budget, refine a search, and see which ingredients and preferences influenced each result. TasteAI serves a browser interface and a FastAPI backend from one local process.
 
-The default catalog is explicitly fictional and all external providers are disabled unless an operator opts in through private environment configuration. The project does not claim live restaurant menus, real OCR ingestion, or production-scale infrastructure by default.
+The default menu contains **1,000 fictional dishes**. A separate reference library contains **186 USDA foods**. Neither source confirms restaurant availability, nutrition for a prepared dish, or allergen safety. External services are off by default.
 
-## What changed in V3
+![TasteAI discovery screen](docs/screenshots/v3-desktop.jpg)
 
-[Mobile view](docs/screenshots/v3-mobile.jpg) · [Food reference](docs/screenshots/usda.jpg) · [Demo script](docs/portfolio/DEMO_SCRIPT.md)
+## Quick start
 
-Search 1,000 synthetic dishes or explore 186 [USDA reference foods](docs/DATA_SOURCES.md) separately. Try **Paneer vaddu, spicy ga undali** and refine with **only South Indian**. Open the food reference and look up **firni** to inspect the source.
+Install Python 3.12 or 3.13. [Download the source](https://github.com/charan32162/TasteAI/archive/refs/heads/main.zip) and extract it. On Windows, run **Start-TasteAI.cmd**. On Linux or macOS, run `python3 run_demo.py` from the extracted folder. The launcher installs dependencies on the first run and opens the local site. The demo needs no API keys.
 
-| Experiment | Result | Qualification |
+Try **non-veg dinner between ₹100 and ₹1,000**, then refine with **no chicken or fish**. Compare two results and open **Why this pick** to inspect the ranking. Use **Food reference** for a separate USDA lookup.
+
+[Walkthrough](docs/DEMO.md) · [Mobile view](docs/screenshots/v3-mobile.jpg) · [Setup](docs/LOCAL_SETUP.md) · [Architecture](docs/ARCHITECTURE.md) · [Tests](docs/TESTING.md) · [Limitations](docs/LIMITATIONS.md)
+
+## How search works
+
+```mermaid
+flowchart TD
+  Query[Search and refinements] --> Constraints[Diet, exclusions and budget]
+  Constraints --> Menu[Check approved menu evidence]
+  Menu -->|Verified match| Evidence[Source and price details]
+  Menu -->|Demo fallback allowed| Catalog[Filter fictional dishes]
+  Catalog --> Ranking[Rank with taste profile and feedback]
+  Ranking --> Explain[Show matches and reasons]
+  Evidence --> Explain
+```
+
+## Evaluation
+
+| Experiment | Result | Scope |
 |---|---|---|
-| [Retrieval](docs/neural/README.md) | MRR@10 0.5451 → 0.6624 | 128 held-out synthetic prompts. Optional cross-encoder missed all eight abstentions |
-| [Feedback](docs/learning/README.md) | NDCG@10 0.0731 → 0.1819 | 12 simulated users. Cuisine diversity fell |
-| [Latency](docs/performance/README.md) | Guest p95 750 → 338 ms | Four concurrent requests on local SQLite |
+| [Retrieval](docs/neural/README.md) | MRR@10 0.5451 for BM25 and 0.6624 for the optional cross-encoder | 119 synthetic queries with relevant labels |
+| [No-match handling](docs/neural/README.md) | Raw cross-encoder abstained on 0 of 9 empty cases. Filtered variant abstained on 8 of 9 | Filtering also missed 24 of 119 answerable queries |
+| [Feedback](docs/learning/README.md) | NDCG@10 rose from 0.0731 to 0.1819 | 12 simulated profiles. Cuisine diversity fell |
+| [Performance](docs/performance/README.md) | Local SQLite measurements | Timings depend on the host and workload |
 
-## Run on Windows
+The [Ranking Lab](docs/LAB.md) compares methods on a simulated profile. Neural experiments require a separate model download and run outside normal discovery.
 
-[Download the integration ZIP](https://github.com/charan32162/TasteAI/archive/refs/heads/main.zip), extract it and double-click **Start-TasteAI.cmd**. Install Python 3.12 or 3.13 first. The first run needs internet for packages. Later runs reuse the environment. The local demo opens in your browser. Run `python run_demo.py` on other systems. No model keys are required.
-
-![TasteAI home](docs/screenshots/v3-desktop.jpg)
-
-## Try the V3 demonstration
-
-Search for **spicy chicken biryani under ₹300**. The fictional catalog starts at ₹320 for that dish. Increase the limit to ₹400 and compare two options. Then try **vegetarian dinner under ₹250**, followed by **less spicy** and **no paneer**.
-
-[Integration report](docs/FINAL_INTEGRATION_REPORT.md) · [Architecture](docs/ARCHITECTURE.md) · [Benchmarks](docs/evaluation/RESULTS.md) · [Tests](docs/TESTING.md) · [Limitations](docs/LIMITATIONS.md)
-
-![TasteAI desktop search](docs/screenshots/desktop.jpg)
-
-Open **What can I cook?** and try rice, coconut and ginger. Compare the listed ingredients, view similar dishes and use Quick setup to create a local taste profile. **Ranking lab** compares five baseline methods and optional neural stages and shows stage timings. It uses a simulated profile.
-
-[Lab methodology](docs/LAB.md) · [Concurrency and metrics](docs/OPERATIONS.md) · [Mobile comparison](docs/screenshots/compare-mobile.jpg)
-
-![Ranking lab](docs/screenshots/v3-lab.jpg)
+![Ranking Lab](docs/screenshots/v3-lab.jpg)
 
 ## What is implemented
 
