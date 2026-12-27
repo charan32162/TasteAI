@@ -22,6 +22,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .ai_providers import EmbeddingProvider, GroundedAnswer, GroundedClaim, HashEmbeddingProvider, LLMProvider
+from .engine import parse_intent
 from .canonical_dishes import CanonicalDishError, resolve_canonical_dish
 from .menu_evidence import _approved_evidence_rows, _conflicting_prices, _freshness_reference, _is_stale
 from .models import (
@@ -285,6 +286,14 @@ def search_rag_context(
     if budget_max is not None and (not isinstance(budget_max, Decimal) or not budget_max.is_finite() or budget_max <= 0):
         raise RagError("Budget must be a positive decimal amount.")
     embedder = embedding_provider or HashEmbeddingProvider()
+    intent = parse_intent(query)
+    # Indexed chunks have no complete ingredient or dietary attestation.
+    if any(intent[key] for key in ("unsupported_constraints", "contradictions", "vegetarian",
+                                    "avoid", "exclude_proteins")):
+        return []
+    if intent["budget_max"] is not None:
+        parsed = Decimal(intent["budget_max"])
+        budget_max = parsed if budget_max is None else min(parsed, budget_max)
     local_hash = isinstance(embedder, HashEmbeddingProvider)
     query_vector = [] if local_hash else embedder.embed_text(query)
     if not local_hash:

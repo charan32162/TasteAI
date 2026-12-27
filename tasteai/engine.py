@@ -68,15 +68,15 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     text = re.sub(r"\b(?:exclude|excluding|skip|hold the)\b", "avoid", text)
     budget = None
     budget_target = None
-    hard_match = re.search(
+    hard_matches = re.findall(
         r"\b(?:under|below|up to|upto|within|max(?:imum)?|no more than|not more than|"
         r"budget(?:\s+of)?|for)\s*(?:₹\s*|rs\.?\s*)?(\d{1,5})\b",
         text,
     )
     target_match = re.search(r"\b(?:around|about|roughly)\s+₹?\s*(\d{1,5})\b", text)
     currency_match = re.search(r"(?:₹\s*|rs\.?\s*)(\d{1,5})\b", text)
-    if hard_match:
-        budget = int(hard_match.group(1))
+    if hard_matches:
+        budget = min(map(int, hard_matches))
     elif target_match:
         budget_target = int(target_match.group(1))
     elif currency_match:
@@ -152,9 +152,12 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
             phrase = re.sub(r"^(?:no|avoid|without|any)\s+", "", part.strip())
             if phrase and phrase not in excluded_phrases and phrase not in excluded_proteins:
                 avoid.append(phrase)
-    positive_spice_text = re.sub(r"\b(?:less|not|not too|nothing too|no|avoid) spicy\b", "", text)
+    # A comma-separated follow-up can revise a soft spice preference.
+    spice_text = next((part for part in reversed(text.split(",")) if re.search(
+        r"\b(?:spicy|spice|hot|chilli|chili|teekha|mild)\b", part)), text)
+    positive_spice_text = re.sub(r"\b(?:less|not|not too|nothing too|no|avoid) spicy\b", "", spice_text)
     spice_high = bool(re.search(r"\b(?:spicy|extra spicy|very spicy|hot|chilli|chili|teekha)\b", positive_spice_text))
-    spice_low = bool(re.search(r"\b(?:mild|less spicy|not spicy|not too spicy|nothing too spicy|no spicy|no spice|avoid spicy|avoid spice)\b", text))
+    spice_low = bool(re.search(r"\b(?:mild|less spicy|not spicy|not too spicy|nothing too spicy|no spicy|no spice|avoid spicy|avoid spice)\b", spice_text))
     spice = "low" if spice_low else "high" if spice_high else None
     attribute_targets: dict[str, str] = {}
     attribute_patterns = {
@@ -228,6 +231,9 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     ambiguous = not understood and bool(text.strip())
     return {
         "query": query.strip(),
+        "meal_type": "main_course" if re.search(r"\b(?:lunch|dinner)\b", negative_text)
+        else next((m for m in ("breakfast", "snack", "dessert", "beverage")
+                   if re.search(rf"\b{m}s?\b", negative_text)), None),
         "dish_terms": sorted(set(re.findall(
             r"\b(?:biryani|dosa|idli|pesarattu|paratha|pizza|burger|samosa|pulao|noodles|pasta|vada|upma|poha|uttapam|kheer|rasam|khichdi|roti|naan|tikka|pongal)\b",
             negative_text.replace("biriyani", "biryani").replace("idly", "idli").replace("dosai", "dosa"),
@@ -543,6 +549,9 @@ def rank_dishes(
     cheapest = min((d.price_inr for d in dishes if d.price_inr is not None), default=None) if intent.get("affordable") else None
     result = []
     for dish in dishes:
+        metadata = dish.attributes.get("dataset_metadata", {})
+        if intent.get("meal_type") and metadata and metadata.get("meal_type") != intent["meal_type"]:
+            continue
         if intent.get("dish_terms") and not set(intent["dish_terms"]).intersection(
             re.findall(r"[a-z]+", dish.name.lower().replace("biriyani", "biryani"))
         ):

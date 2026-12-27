@@ -61,3 +61,15 @@ class ConstraintTests(unittest.TestCase):
         rows = rank_dishes(items, profile(), [], [], parse_intent("surprise under 200"))
         self.assertEqual([x["dish_id"] for x in rows], ["0", "2", "1"])
         self.assertTrue(rows[1]["explanation"]["ranking_trace"]["diversity_promoted"])
+
+    def test_refinement_preserves_stricter_budget(self):
+        self.assertEqual(parse_intent("under 400, under 250", 500)["budget_max"], 250)
+
+    def test_dinner_refinement_keeps_hard_limits(self):
+        intent = parse_intent("spicy vegetarian dinner under ₹250, less spicy, no paneer")
+        self.assertTrue(intent["vegetarian"])
+        self.assertEqual(intent["meal_type"], "main_course")
+        self.assertEqual(intent["spice_level"], "low")
+        self.assertFalse(intent["contradictions"])
+        self.assertEqual(intent["budget_max"], 250)
+        self.assertIn("paneer", intent["exclude_proteins"])

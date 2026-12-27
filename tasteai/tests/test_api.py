@@ -645,6 +645,9 @@ class ApiTests(unittest.TestCase):
             )
             self.assertEqual(natural_budget.status_code, 200, natural_budget.text)
             self.assertTrue(natural_budget.json()["insufficient_evidence"])
+            blocked = self.client.post("/api/v1/rag/query", json={"query": "Chicken Biryani without nuts"})
+            self.assertEqual(blocked.json()["results"], [])
+            self.assertIsNone(self.client.get("/api/v1/food/history", headers=auth).json()[0]["dish_id"])
             llm_contexts = []
             class MockGroundedLLM:
                 def generate_structured(self, **kwargs):

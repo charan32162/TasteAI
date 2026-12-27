@@ -64,8 +64,15 @@
               <label for="refinement">Refine this search</label>
               <input id="refinement" placeholder="e.g. vegetarian" maxlength="250" required autocomplete="off" />
               <button class="button-secondary">Apply</button>
+              <button type="button" id="why-best" class="text-button">Why this pick?</button>
               <small id="refine-note" role="status"></small>
             </form>
+            <details id="assistant-panel">
+              <summary>Ask the food assistant</summary>
+              <p class="form-note">Review the current search against approved menus. Signed-in requests can create food memories. Optional AI providers may receive the query if enabled.</p>
+              <button id="ask-assistant" class="button-secondary">Check this search</button>
+              <p id="assistant-answer" role="status"></p>
+            </details>
             <section class="best-match-section"><span class="eyebrow">YOUR BEST MATCH</span><div id="best-result" aria-live="polite"></div></section>
             <section class="alternatives-section"><div class="section-heading"><div><span class="eyebrow">MORE TO EXPLORE</span><h2>Other good matches</h2></div><label>Sort alternatives <select id="sort"><option value="rank">Recommended</option><option value="price">Lowest price</option><option value="spice">Mildest</option></select></label><span class="result-count" id="result-count"></span></div><div class="results-grid" id="results"></div></section>
             <section id="catalog-match-section" hidden><h2>Ingredient explorer</h2>

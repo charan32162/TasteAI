@@ -394,3 +394,8 @@ summary { cursor:pointer; color:var(--green); font-weight:600; }
   *, *::after, *::before { animation:none !important; transition:none !important; transform:none !important; }
   #compare-tray { left:auto; right:10px; }
 }
+#assistant-panel { padding:14px 0; font-size:.9rem; color:var(--green); }
+#assistant-panel summary { cursor:pointer; font-weight:600; }
+#assistant-answer, #refine-note { line-height:1.55; overflow-wrap:anywhere; }
+#refine { flex-wrap:wrap; }
+#refine-note:not(:empty) { flex-basis:100%; }

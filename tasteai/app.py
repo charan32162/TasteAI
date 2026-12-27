@@ -441,7 +441,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     exploration = max(0.0, min(1.0, request_data.exploration * 0.75 + profile_exploration * 0.25))
     diagnostics = {}
     has_food_intent = any((
-        intent["dish_terms"],
+        intent["dish_terms"], intent["meal_type"],
         intent["protein"], intent["exclude_proteins"], intent["spice_level"],
         intent["attribute_targets"], intent["vegetarian"], intent["budget_max"],
         intent["budget_target"], intent["avoid"], intent["affordable"],
@@ -450,7 +450,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     ))
     location_only = bool(intent["location_requested"] or intent["restaurant_discovery"]) and not has_food_intent
     evidence_result = None
-    if not location_only:
+    if not location_only and not any(m.permanence == "explicit" for m in memories):
         evidence_result = search_menu_evidence(
             db,
             request_data.query,
@@ -742,11 +742,24 @@ def reindex_approved_evidence(
         _close_optional_provider(embedder)
 
 
+def _requires_ingredient_evidence(db: Session, user: User) -> bool:
+    profile = ensure_profile(db, user.id)
+    return bool(profile.dietary_restrictions or profile.disliked_ingredients or db.scalar(
+        select(FoodMemory.id).where(FoodMemory.user_id == user.id, FoodMemory.permanence == "explicit").limit(1)
+    ))
+
+
 @app.post("/api/v1/rag/query")
-def rag_query(body: RagQueryRequest, request: Request, db: Session = Depends(get_db)):
+def rag_query(body: RagQueryRequest, request: Request, db: Session = Depends(get_db),
+              user: User | None = Depends(optional_current_user)):
     client_id = request.client.host if request.client else "unknown"
     if not rag_query_rate_limit.check(client_id):
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="RAG query limit reached; try again shortly.", headers={"Retry-After": "60"})
+    if user and _requires_ingredient_evidence(db, user):
+        return {**answer_from_evidence([]), "retrieval": "abstained",
+                "answer": "This index cannot verify your saved dietary or ingredient restrictions.",
+                "retrieval_provider": {"status": "skipped", "provider": None, "error_type": None},
+                "generation": {"status": "no_evidence", "provider": None}, "result_count": 0, "results": []}
     effective_budget = body.budget_max
     if effective_budget is None:
         parsed_budget = parse_intent(body.query).get("budget_max")
@@ -1616,6 +1629,8 @@ def agent_chat(
         }
 
     def retrieve(query: str) -> list[dict]:
+        if user and _requires_ingredient_evidence(db, user):
+            return []
         if not rag_query_rate_limit.check(client_id):
             return []
         embedder = None

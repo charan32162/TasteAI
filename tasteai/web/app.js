@@ -205,6 +205,9 @@ async function discover(query = "", scrollToResults = true) {
   const version = ++state.searchVersion;
   const body = requestBody(query);
   state.lastQuery = query;
+  $("#assistant-panel").open = false;
+  $("#assistant-panel").hidden = !query;
+  $("#assistant-answer").textContent = "";
   state.guestHidden.clear();
   $("#search-submit").disabled = true;
   $("#search-message").textContent = "Finding the best fit from the demo menu…";
@@ -968,4 +971,34 @@ $("#clear-conversations").addEventListener("click", async () => {
     await discover(state.lastQuery, false);
     toast("Conversation memories deleted.");
   } catch (error) { toast(error.message); }
+});
+
+$("#why-best").addEventListener("click", () => {
+  const pick = state.recommendations[0];
+  $("#refine-note").textContent = pick
+    ? [pick.name, ...(pick.why || []), pick.source_label].join(" · ")
+    : "There is no eligible recommendation to explain.";
+});
+
+$("#ask-assistant").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const version = state.searchVersion;
+  const output = $("#assistant-answer");
+  button.disabled = true;
+  output.textContent = "Checking approved menu evidence…";
+  try {
+    const data = await api("/api/v1/agent/chat", {
+      method: "POST", body: JSON.stringify(requestBody(state.lastQuery))
+    });
+    if (version !== state.searchVersion) return;
+    const evidence = data.grounded_menu_evidence;
+    output.textContent = [evidence.answer,
+      ...evidence.citations.map(c => "Evidence " + c.evidence_id),
+      data.memory_recorded ? "Preference saved in food memory." : ""
+    ].join(" ");
+  } catch (error) {
+    if (version === state.searchVersion) output.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
 });
