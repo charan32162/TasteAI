@@ -234,6 +234,20 @@ class ApiTests(unittest.TestCase):
         with TestSession() as db:
             seed_catalog(db)
 
+    def test_nonveg_search_and_range_refinement(self):
+        for term in ("nonveg", "non-veg", "non veg", "non vegetarian", "non-vegetarian"):
+            body = {"query": f"{term} dinner between ₹100 and ₹1,000, no chicken or fish", "budget_max": 350}
+            result = self.client.post("/api/v1/food/search", json=body).json()
+            self.assertTrue(result["recommendations"], term)
+            for row in result["recommendations"]:
+                self.assertFalse(row["vegetarian"])
+                self.assertTrue(100 <= row["price_inr"] <= 350)
+                self.assertFalse({"chicken", "fish"}.intersection(row["ingredients"]))
+        for query in ("non veg but no seafood", "chicken lekunda non veg kavali"):
+            data = self.client.post("/api/v1/food/search", json={"query": query}).json()
+            self.assertTrue(data["recommendations"], query)
+            self.assertTrue(all(not row["vegetarian"] for row in data["recommendations"]))
+
     def test_restaurant_discovery_ui_exposes_dish_evidence_flow(self):
         page = self.client.get("/")
         script = self.client.get("/assets/app.js")

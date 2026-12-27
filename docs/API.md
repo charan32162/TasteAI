@@ -13,3 +13,9 @@ POST /food/search accepts pantry (up to 30 ingredient tags), cuisine, meal and s
 POST /users/me/password requires current_password and new_password. POST /users/me/sign-out-all invalidates sessions. POST /users/me/close requires current_password. Successful operations return 204. The session version changes atomically, invalidating existing tokens on their next authenticated request. Closure disables the numeric ID, replaces login details and removes profile, events and memory.
 
 See [Ranking lab](LAB.md) for POST /lab/compare and [Operations](OPERATIONS.md) for restricted GET /ops/metrics.
+
+## Discovery constraints
+
+POST `/api/v1/food/search` accepts a natural-language `query` and an optional numeric `budget_max`. The response intent exposes `budget_min`, `budget_max`, `budget_target` and separate vegetarian and non-vegetarian flags. Hard ceilings intersect. Ranges are inclusive. “Less than” is strict for whole rupees. “Under” retains the existing inclusive ceiling convention. Use one dish price per person, in whole rupees from 1 to 100,000. Group totals are not divided automatically.
+
+Try `{"query":"non-veg dinner from ₹150 to ₹1,000, no fish","budget_max":350}`. Saved dietary restrictions still apply. Unsupported or conflicting constraints can return no candidates. Ingredient labels cannot establish allergen safety.

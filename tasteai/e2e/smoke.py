@@ -39,6 +39,16 @@ def run():
             page.click("#assistant-panel summary")
             page.click("#ask-assistant")
             expect(page.locator("#assistant-answer")).to_contain_text("could not be verified")
+            page.fill("#search-input", "vegetarian dinner under ₹1,000")
+            page.press("#search-input", "Enter")
+            expect(page.locator("#limits")).to_contain_text("Up to ₹1000")
+            page.fill("#refinement", "same budget but non veg")
+            with page.expect_response("**/food/search") as switched:
+                page.press("#refinement", "Enter")
+            updated = switched.value.json()
+            assert updated["intent"]["budget_max"] == 1000
+            assert updated["recommendations"] and all(not r["vegetarian"] for r in updated["recommendations"])
+            expect(page.locator("#limits")).to_contain_text("Non-vegetarian")
             assert not errors, errors
             print("passed", width)
             page.close()

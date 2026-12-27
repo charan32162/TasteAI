@@ -44,6 +44,20 @@ class RankingLabTests(unittest.TestCase):
         self.assertNotEqual(mild.pop("personalized"), spicy.pop("personalized"))
         self.assertEqual(mild, spicy)
 
+    def test_supported_results_need_both_eligibility_and_shared_terms(self):
+        from tasteai.lab import supported_hits
+        index = catalog_index()
+        hits = [(0, .99), (1, .6)]
+        self.assertEqual(supported_hits(index, "zzzxqv", hits, {0, 1}), [])
+        self.assertEqual(supported_hits(index, index.items[1].name, hits, {1}), [hits[1]])
+        filtered = self.experiment(query="non-veg dinner between ₹100 and ₹1,000", budget_max=250)
+        labels = {item.id: item.vegetarian for item in index.items}
+        self.assertGreater(filtered["eligible"], 0)
+        for rows in filtered["methods"].values():
+            for row in rows:
+                self.assertFalse(labels[row["id"]])
+                self.assertTrue(100 <= row["price"] <= 250)
+
     def test_similarity_cosine_is_symmetric_and_bounded(self):
         a, b = catalog_index().items[:2]
         scores = similar_scores(a.id)

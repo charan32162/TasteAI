@@ -43,7 +43,7 @@
               <input id="search-input" type="text" maxlength="500" placeholder="Something spicy, crispy, under ₹300…" autocomplete="off" aria-label="Describe what food you want" />
               <button class="search-submit" id="search-submit" type="submit">Find my food <span>→</span></button>
             </form>
-            <div class="quick-prompts" aria-label="Try a suggestion">
+            <div class="quick-prompts" role="group" aria-label="Try a suggestion">
               <span>TRY</span>
               <button type="button" data-prompt="Something spicy and crispy under ₹300">Spicy + crispy</button>
               <button type="button" data-prompt="Paneer">Paneer</button>
@@ -57,8 +57,8 @@
           </div>
           <div class="control-row">
             <button class="text-button" id="restart">Reset search</button>
-            <label class="budget-control">MAX BUDGET <span>₹</span><input id="budget-input" form="search-form" type="number" min="1" max="100000" placeholder="Any" aria-label="Maximum budget in rupees" /></label>
-            <label class="explore-control"><span class="control-heading">EXPLORE MODE</span><span class="range-labels"><span>Familiar</span><span id="explore-value">A little new</span><span>Adventurous</span></span><input id="explore-range" type="range" min="0" max="100" value="30" aria-label="How adventurous should recommendations be?" /></label>
+            <label class="budget-control">MAX BUDGET <span>₹</span><input id="budget-input" form="search-form" type="number" min="1" max="100000" placeholder="Any" aria-label="Max budget in rupees" /></label>
+            <label class="explore-control"><span class="control-heading">EXPLORE MODE</span><span class="range-labels"><span>Familiar</span><span id="explore-value">A little new</span><span>Adventurous</span></span><input id="explore-range" type="range" min="0" max="100" value="30" aria-label="Explore mode" /></label>
           </div>
           <details class="kitchen" id="kitchen">
             <summary>What can I cook? <span>Pantry, cuisine and meal filters</span></summary>
@@ -71,7 +71,7 @@
               <button class="button-primary">Find dishes</button>
             </form>
             <p id="pantry-help">Separate ingredients with commas. Results show coverage of listed tags only. Full recipes, preparation times and nutrition are unavailable.</p>
-            <div id="pantry-tags" aria-label="Suggested ingredient tags"></div>
+            <div id="pantry-tags" role="group" aria-label="Suggested ingredient tags"></div>
           </details>
           <div id="limits" aria-live="polite"></div>
           <p class="search-message" id="search-message" role="status" aria-live="polite"></p>

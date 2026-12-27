@@ -77,3 +77,9 @@ flowchart TD
 ```
 
 The lab operates on public fictional fields with synthetic preferences. Similar discovery combines 65% nonnegative latent cosine, 25% ingredient Jaccard and 10% shared cuisine. If pantry mode is active, tag coverage sorts first. Ties retain personalized order.
+
+## Ranking decisions
+
+BM25 increases the influence of rare words and limits gains from repetition. Titles contribute twice. Hash vectors can collide for unrelated tokens. In the synthetic experiment those false hits hurt absent queries, so offline search relies on BM25. A configured embedding provider can contribute a second ranked list. Reciprocal rank fusion combines positions without assuming raw scores have the same scale.
+
+The personalization score renormalizes its weights over known components. Missing taste measurements do not become invented ratings. Exploration can promote a new cuisine within three match points of the best remaining candidate. That preserves the first result and allows a measurable relevance versus variety tradeoff.

@@ -483,7 +483,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     has_food_intent = any((
         catalog_filters, intent["south_indian"], intent["dish_terms"], intent["meal_type"],
         intent["protein"], intent["exclude_proteins"], intent["spice_level"],
-        intent["attribute_targets"], intent["vegetarian"], intent["budget_max"],
+        intent["attribute_targets"], intent["vegetarian"], intent["non_vegetarian"], intent["budget_max"],
         intent["budget_target"], intent["avoid"], intent["affordable"],
         intent["value_requested"], intent["unsupported_constraints"],
         intent["adventure_level"] == "high",
@@ -574,7 +574,9 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
         },
         "guest_mode": user is None,
         "clarification": (
-            "The demo catalog can't verify this dietary requirement; no dishes were recommended."
+            "Enter a valid budget in whole rupees from ₹1 to ₹1,00,000. Check the range and maximum."
+            if "budget" in intent["contradictions"]
+            else "The demo catalog can't verify this dietary requirement; no dishes were recommended."
             if intent["unsupported_constraints"] or (
                 any(item.lower() not in {"vegetarian", "vegan", "plant-based"} for item in profile.dietary_restrictions)
             )

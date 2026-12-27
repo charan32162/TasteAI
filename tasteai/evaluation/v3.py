@@ -10,7 +10,8 @@ import os
 import numpy as np
 
 from tasteai.evaluation.retrieval import metrics
-from tasteai.lab import catalog_index
+from tasteai.engine import parse_intent
+from tasteai.lab import catalog_index, eligible_ids, supported_hits
 from tasteai.neural import NeuralIndex, MODELS
 
 
@@ -83,10 +84,21 @@ def evaluate():
         rows, timings = index.compare(query, pool, 2 if kind == "preference" else 5)
         diag = net.compare(index, query, pool, rows, timings, k=12, timeout_ms=5000)
         assert diag["status"] == "ok"
+        # Audit the raw top ten without refilling removed candidates.
+        gate_start = perf_counter()
+        eligible = eligible_ids(index, parse_intent(query), [index.items[i] for i, _ in rows["cross"]])
+        rows["supported"] = supported_hits(index, query, rows["cross"], eligible)
+        timings["supported"] = round(1000 * (perf_counter() - gate_start), 3)
         by_method = {}
         for method, hits in rows.items():
             ids = [i for i, _ in hits]
-            by_method[method] = dict(metrics(ids, expected), ids=ids, ms=timings[method],
+            quality = metrics(ids, expected)
+            if expected:
+                quality["coverage"] = int(bool(ids))
+                quality["false_abstention"] = int(not ids)
+            else:
+                quality["false_positive"] = int(bool(ids))
+            by_method[method] = dict(quality, ids=ids, ms=timings[method],
                                      cuisines=len({index.items[i].cuisine for i in ids}))
         records.append(dict(split=split, kind=kind, methods=by_method, positives=len(expected)))
     data["splits"] = {}

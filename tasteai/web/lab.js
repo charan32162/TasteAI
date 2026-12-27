@@ -34,6 +34,7 @@
     dense: ["MiniLM", "Local dense cosine similarity."],
     blend: ["Lexical + dense", "Equal weights for BM25 and dense scores."],
     fusion: ["Neural fusion", "Combines BM25 and MiniLM ranks."],
+    supported: ["Evidence filter", "Cross-encoder results sharing a catalog term. An empty list means insufficient overlap."],
     cross: ["Cross-encoder", "Scores a query and candidate jointly."],
     personalized: ["Test profile", "80% reranked score and 20% proximity to your test spice."]
   };

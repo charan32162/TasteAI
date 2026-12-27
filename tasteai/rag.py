@@ -288,7 +288,7 @@ def search_rag_context(
     embedder = embedding_provider or HashEmbeddingProvider()
     intent = parse_intent(query)
     # Indexed chunks have no complete ingredient or dietary attestation.
-    if any(intent[key] for key in ("unsupported_constraints", "contradictions", "vegetarian",
+    if any(intent[key] for key in ("unsupported_constraints", "contradictions", "vegetarian", "non_vegetarian",
                                     "avoid", "exclude_proteins")):
         return []
     if intent["budget_max"] is not None:
@@ -325,6 +325,7 @@ def search_rag_context(
             or evidence.price_amount is None
             or evidence.price_currency != "INR"
             or Decimal(evidence.price_amount) > budget_max
+            or Decimal(evidence.price_amount) < (intent["budget_min"] or 0)
         ):
             continue
         conflict_key = (source.restaurant_identity_id, evidence.normalized_name, evidence.normalized_variant)
