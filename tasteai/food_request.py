@@ -57,23 +57,68 @@ def scope_of(text: str):
     return "request"
 
 
-def _target(text):
-    reference = re.search(
-        r"\b(?:i (?:love|like|enjoy)|my favou?rite is|something like)\s+"
-        r"([^,.;!?]{1,80}?)(?:\s+but\b|,\s*(?:but\s+)?(?=(?:i want|make|give|suggest)))", text,
-    )
-    if reference:
-        return reference[1].strip(), text[:reference.start()] + " " + text[reference.end():]
-    alternative = re.search(
-        r"\b(?:alternative|substitute|replacement)\s+(?:to|for)\s+(.+?)(?=,|\.|\b(?:under|without|with|below)\b|$)", text)
-    if alternative:
-        return alternative[1].strip(), text[:alternative.start()] + " " + text[alternative.end():]
-    return None, text
+# A price is already validated and retained in Budget when this marker is
+# encountered. Keep its position so it can also terminate a reference name.
+_PRICE = "\x00"
+_REFERENCE = re.compile(
+    r"\b(?:(?P<preference>i (?:really )?(?:love|like|enjoy)|my favou?rite(?: dish)? is)"
+    r"|(?:alternative|substitute|replacement) (?:to|for)"
+    r"|(?:alternative|version) of|something (?:similar to|like)|similar to|instead of)\s+"
+)
+# Scan for the next instruction instead of consuming the remainder of the
+# request. Keep conjunctions inside names such as 'Fish and Chips'.
+_INSTRUCTION = re.compile(
+    r"[\x00,.;:!?—–\n]|\s+-\s+|\b(?:but|however|instead|though|yet|now|please|then|"
+    r"(?:can|could|would) you|i (?:want|need|prefer|would like)|i'd like|give|suggest|find|show|"
+    r"recommend|make|keep|retain|preserve|switch|something|must|only|with|without|except|"
+    r"no|not|never|avoid|exclude|excluding|skip|hold|remove|don't|do not|"
+    r"(?:non[- ]?)?veg(?:etarian)?|vegan|plant[- ]based|eggless|"
+    r"under|below|less than|up to|within|max(?:imum)?|between|budget|around|"
+    r"per (?:dish|person)|for (?:the|this|today)|today|[a-z]+-free|"
+    r"allerg(?:y|ies|ic|ens?)|gluten free|dairy free|lactose free|halal|kosher|"
+    r"[a-z]+ (?:lekunda|vaddu|nahi chahiye)|(?:steamed|grilled|baked) only)\b"
+)
+
+
+def _target(text: str) -> tuple[str | None, str]:
+    marker = _REFERENCE.search(text)
+    if not marker:
+        return None, text
+    rest = text[marker.end():]
+    if re.match(r"(?:what i|my usual|my normal|i usually)\b", rest):
+        return None, text
+    # Allow a dietary adjective at the start of a real dish name.
+    leading = re.match(r"(?:non[- ]?)?veg(?:etarian)?\s+|vegan\s+", rest)
+    boundary = _INSTRUCTION.search(rest, leading.end() if leading else 0)
+    end = boundary.start() if boundary else len(rest)
+    suffix = rest[end:]
+    if marker["preference"] and not suffix.strip(" ,.;:!?\n"):
+        return None, text
+    name = re.sub(r"\s+(?:and|for|that's|that is|which is|that's also)$", "", rest[:end].strip())
+    name = name.strip(" \"'“”")
+    if not name:
+        return None, text
+    return name, text[:marker.start()] + " " + suffix
+
+
+def _incomplete_instruction(text: str) -> bool:
+    """Abstain when a bound or an instruction is missing its operand."""
+    return bool(re.search(
+        r"\b(?:under|below|less than|up to|within|maximum|between)\b|"
+        r"\b(?:avoid|without|no|must|must be|must contain|must include|except|with)"
+        r"\s*(?=$|[,.;!?\x00])", text))
 
 
 def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
-    text = query.lower().replace("’", "'")
+    text = query.lower().replace("’", "'").replace(_PRICE, " ")
+    text = re.sub(r"\s+", " ", re.sub(r"[()]", ", ", text)).strip()
+    bounds = parse_bounds(text, budget_max, marker=" " + _PRICE + " ")
+    text = re.sub(r"\bfor\s+(?=\x00)", "", bounds.cleaned)
     reference, text = _target(text)
+    if reference:
+        text = re.sub(r"\b(?:(?:can|could|would) you|now|please|then|instead|however)\b", " ", text)
+        text = re.sub(r"^[-—–,.;:!?\s]+", "", text)
+    text = re.sub(r"\b(?:crispiness|crunchiness|crispness)\b", "crispy", text)
     text = re.sub(r"\b(?:remember that i dislike|never (?:recommend|suggest)|do not recommend|don't recommend)\s+", "avoid ", text)
     text = re.sub(r"\b(?:i want|give me|suggest)\s+(?:an?\s+)?(?=(?:vegan|vegetarian|veg)\b)", "", text)
     text = re.sub(r"\b(?:alternative|substitute|replacement)\b", " ", text)
@@ -90,14 +135,14 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
         text, found = re.subn(rf"\b(?:(?:must be|only)\s+{method}|{method}\s+only)\b", " ", text)
         if found:
             prep.append(method)
-    text = re.sub(r"\b(?:exclude|excluding|skip|hold the|remove)\b", "avoid", text)
+    text = re.sub(r"\b(?:exclude|excluding|except(?: for)?|skip|hold the|remove)\b", "avoid", text)
+    text = re.sub(r"\b(paneer|garlic|onion)-free\b", r"without \1", text)
     text = re.sub(r"\b([a-z]+)\s+(?:lekunda|vaddu)\b", r"without \1. ", text)
-    bounds = parse_bounds(text, budget_max)
-    text = bounds.cleaned
+    incomplete = bool(reference) and _incomplete_instruction(text)
+    text = re.sub(r"\s+", " ", text.replace(_PRICE, " "))
     target_text = text.strip()
     minimum, budget, budget_target = bounds.minimum, bounds.maximum, bounds.target
     invalid_budget = bounds.invalid
-    text = re.sub(r"\bno (\w+) no\b", r"no \1 and no", text)
     text = re.sub(r",\s*(?:suggest|show|recommend)\b", ". ", text)
     text = re.sub(r"\b(?:no|avoid|without|never|not|don't want|do not want)\s+non[- ]?veg(?:etarian)?\b", "vegetarian", text)
     non_veg = bool(NON_VEG.search(text))
@@ -118,23 +163,33 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
         re.escape(alias) for alias in sorted(alias_to_protein, key=len, reverse=True)
     )
     protein_pattern = re.compile(rf"\b(?:{protein_terms})\b")
+    # Bound each exclusion once. Reuse the same non-overlapping spans for
+    # protein aliases and free-text ingredients, including adjacent clauses.
     negator_pattern = re.compile(
-        r"\b(?:i\s+)?(?:do not|don't|dont|not|no|avoid|without|never)\s+"
-        r"(?:(?:want|like|eat|have)\s+)?(?:any\s+)?"
+        r"\b(?:i\s+)?(?:do not|don't|dont|not|no|avoid|without|never|"
+        r"(?P<aversion>bored of|tired of|sick of|done with))\s+"
+        r"(?:(?:want|like|eat|have)\s+)?(?:any\s+)?(?:the\s+)?"
     )
-    negative_spans = []
-    excluded_proteins_set = set()
-    for marker in negator_pattern.finditer(text):
-        remainder = text[marker.end():]
-        boundary = re.search(r"[.;!?]|\b(?:but|maybe|just|instead|only|with)\b", remainder)
-        end = marker.end() + (boundary.start() if boundary else len(remainder))
-        negative_spans.append((marker.start(), end))
-        excluded_proteins_set.update(
-            alias_to_protein[match.group(0)] for match in protein_pattern.finditer(text[marker.end():end])
+    markers = list(negator_pattern.finditer(text))
+    clauses = []
+    positive_parts = []
+    cursor = 0
+    for index, marker in enumerate(markers):
+        stop = markers[index + 1].start() if index + 1 < len(markers) else len(text)
+        boundary = re.search(
+            r"[.;!?—–]|\b(?:but|maybe|just|instead|only|with|must|keep|retain|preserve|"
+            r"vegetarian|vegan|veg|plant-based|please|for|less|today|make|suggest|give|show)\b",
+            text[marker.end():stop],
         )
-    negative_text = text
-    for start, end in reversed(negative_spans):
-        negative_text = negative_text[:start] + " " + negative_text[end:]
+        end = marker.end() + boundary.start() if boundary else stop
+        clause = text[marker.end():end]
+        clauses.append((clause, bool(marker["aversion"])))
+        positive_parts.append(text[cursor:marker.start()])
+        cursor = end
+    negative_text = " ".join([*positive_parts, text[cursor:]])
+    excluded_proteins_set = {
+        alias_to_protein[alias] for clause, _ in clauses for alias in protein_pattern.findall(clause)
+    }
     if "seafood" in excluded_proteins_set:
         excluded_proteins_set.update({"fish", "prawns", "shrimp", "crab", "salmon", "tuna", "anchovy"})
     excluded_proteins = sorted(excluded_proteins_set)
@@ -153,23 +208,17 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     if no_meat:
         excluded_proteins = sorted(set(excluded_proteins) | set(MEAT_PROTEINS))
     avoid: list[str] = []
-    avoid_pattern = re.compile(
-        r"\b(?:i\s+)?(?:do\s+not|don't|dont|not|no|avoid|without|never)\s+"
-        r"(?:want\s+|like\s+|eat\s+|have\s+)?(?:any\s+)?(?:the\s+)?([a-z][a-z ,&-]+)"
-        r"|\b(?:bored of|tired of|sick of|done with)\s+([a-z][a-z ,&-]+)"
-    )
     excluded_phrases = {
         "spicy", "spice", "hot", "mild", "crispy", "crunchy", "filling",
         "something", "food", "anything", "too spicy", "oily", "sweet",
         "sour", "smoky", "smoke", "rich", "creamy", "light", "teekha", "halka",
         "healthy", "flavorful", "flavourful", "menu", "menu details",
     }
-    for match in avoid_pattern.finditer(text):
-        raw_phrase = match.group(1) or match.group(2) or ""
-        clause = re.split(r"\b(?:under|below|up to|around|with|but|for|less|too|today|please|maybe|just|instead|only)\b", raw_phrase)[0]
+    for clause, aversion in clauses:
         for part in re.split(r"[,&]|\b(?:and|or)\b", clause):
-            phrase = re.sub(r"^(?:no|avoid|without|any)\s+", "", part.strip())
-            if phrase and phrase not in excluded_phrases and phrase not in excluded_proteins:
+            phrase = re.sub(r"^any\s+", "", part.strip())
+            quality = re.sub(r"^(?:anything |something )?too ", "", phrase)
+            if phrase and quality not in excluded_phrases and (aversion or phrase not in alias_to_protein):
                 avoid.append(phrase)
     # A comma-separated follow-up can revise a soft spice preference.
     spice_text = next((part for part in reversed(text.split(",")) if re.search(
@@ -202,6 +251,8 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
         for pattern in UNSUPPORTED_DIETARY_PATTERNS
         for match in re.finditer(pattern, text)
     })
+    if incomplete or (re.search(r"\b[a-z]+-free\b", text) and not unsupported):
+        unsupported.append("incomplete restriction")
     if bounds.scope == "group" and (budget or budget_target):
         unsupported.append("group budget")
     high_protein_unsupported = bool(re.search(r"\b(?:high[- ]protein|protein[- ]rich)\b", text))
@@ -254,15 +305,22 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     ambiguous = not understood and bool(text.strip())
     required = {alias_to_protein[a] for a in protein_pattern.findall(negative_text)}
     required.update(re.findall(r"\b(?:with|must contain|must include)\s+(?:some\s+)?(onion|garlic|rice|milk|peanuts?|cheese|butter|ghee)\b", negative_text))
+    if reference:
+        for ingredient in re.findall(r"\bmust (?:contain|include)\s+(?:some\s+)?([a-z-]+)", text):
+            if alias_to_protein.get(ingredient, ingredient) not in required:
+                unsupported.append("unverified required ingredient")
+        if re.search(r"\bmust (?:be|stay)\s+(?!(?:crispy|crunchy|mild|spicy|vegan|vegetarian|veg)\b)", text):
+            unsupported.append("unverified required attribute")
     if re.search(r"\b(?:or|either)\b", negative_text) and len(required) > 1:
         unsupported.append("ambiguous ingredient alternatives")
     if required.intersection(avoid) or vegetarian and required.intersection((*MEAT_PROTEINS, "egg")):
         contradictions.append("ingredient")
     mandatory = {}
-    if re.search(r"\b(?:must be|must stay|only)\s+(?:crispy|crunchy)\b", text):
-        mandatory["crunch"] = "high"
-    if re.search(r"\bmust be (?:mild|spicy)\b", text):
-        mandatory["spice"] = spice or "low"
+    traits = r"(?:crispy|crunchy|mild|spicy)"
+    for clause in re.findall(rf"\b(?:must be|must stay|only)\s+({traits}(?:\s+and\s+{traits})*)\b", text):
+        for trait in clause.split(" and "):
+            feature = "crunch" if trait in {"crispy", "crunchy"} else "spice"
+            mandatory[feature] = "low" if trait == "mild" else "high"
     diet = "vegan" if vegan else "vegetarian" if vegetarian else "non-vegetarian" if non_veg else None
     data = {
         "query": query,

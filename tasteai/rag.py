@@ -296,6 +296,12 @@ def search_rag_context(
     if intent["budget_max"] is not None:
         parsed = Decimal(intent["budget_max"])
         budget_max = parsed if budget_max is None else min(parsed, budget_max)
+    if intent["reference_dish"]:
+        # Neither lexical overlap nor embeddings should retrieve the reference
+        # dish on the strength of its name alone.
+        query = intent["target_text"]
+        if not query:
+            return []
     local_hash = isinstance(embedder, HashEmbeddingProvider)
     query_vector = [] if local_hash else embedder.embed_text(query)
     if not local_hash:

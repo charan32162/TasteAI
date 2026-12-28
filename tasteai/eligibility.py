@@ -114,6 +114,9 @@ def required_supported(text, required):
 
 
 def title_supported(name, intent):
+    terms = intent.get("dish_terms")
+    if terms and not set(terms).intersection(re.findall(r"[a-z]+", name.lower().replace("biriyani", "biryani"))):
+        return False
     target = intent.get("target_dish") or ""
     return not target.endswith(" 65") or bool(re.search(
         rf"\b{re.escape(target.split()[0])}[ -]+65\b", name, re.I))
@@ -133,9 +136,6 @@ def eligibility(dish, intent, *, vegetarian, vegan, blocked_terms, blocked_phras
     if intent.get("meal_type") and metadata and metadata.get("meal_type") != intent["meal_type"]:
         return "meal"
     if not title_supported(dish.name, intent):
-        return "dish"
-    terms = intent.get("dish_terms")
-    if terms and not set(terms).intersection(re.findall(r"[a-z]+", dish.name.lower().replace("biriyani", "biryani"))):
         return "dish"
     if vegan and metadata and diet != "vegan":
         return "diet_unverified"

@@ -58,7 +58,7 @@ def price_allowed(intent, price, *, high=None):
     return high <= upper if intent.get("budget_max_inclusive", True) else high < upper
 
 
-def parse_bounds(text, ceiling=None):
+def parse_bounds(text, ceiling=None, *, marker=" "):
     """Intersect hard limits. An approximate target never loosens a hard cap."""
     floors, limits, targets = [], [], []
     if ceiling is not None:
@@ -67,7 +67,7 @@ def parse_bounds(text, ceiling=None):
     def interval(match):
         floors.append(_amount(match[1]))
         limits.append((_amount(match[2]), True))
-        return " "
+        return marker
 
     def limit(match):
         amount = _amount(match[2] or match[3])
@@ -75,7 +75,7 @@ def parse_bounds(text, ceiling=None):
             targets.append(amount)
         else:
             limits.append((amount, match[1] not in {"under", "below", "less than"}))
-        return " "
+        return marker
 
     headcount = r"\bfor\s+(?:\d+|two|three|four|five|six)(?:\s+(?:people|persons?|guests?|diners?))?\b"
     per_person = re.search(r"\bper (?:person|head)|\beach person\b", text)
@@ -89,7 +89,7 @@ def parse_bounds(text, ceiling=None):
     ):
         count = None
     if count:
-        text = text[:count.start()] + " " + text[count.end():]
+        text = text[:count.start()] + marker + text[count.end():]
     scope = "person" if per_person else "dish" if per_dish else "group" if count or group else "dish"
     text = re.sub(r"\bper (?:person|dish|head)\b", " ", text)
     text = re.sub(rf"({_AMOUNT})\s+lopala\b", r" under \1 ", text)
