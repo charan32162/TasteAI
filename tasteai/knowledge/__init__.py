@@ -9,6 +9,7 @@ from types import MappingProxyType
 from typing import Mapping, get_args
 
 from ..eligibility import dietary_conflict
+from ..food_request import MEAT_PROTEINS
 from .schema import Dimension, Ingredient, Manifest, Preparation
 
 PILOT = Path(__file__).with_name("pilot")
@@ -138,7 +139,9 @@ def _validate(p, ingredients, paths, sources):
     for c in p.sensory:
         _unique(c.sources, f"{p.id} sensory source")
         for key in c.sources:
-            check(key, {"recipe"})
+            check(key, {"recipe"} if c.kind == "description" else {"sensory_assessment"})
+            if c.kind == "description" and key != p.source:
+                raise ValueError(f"{p.id}: description from a different recipe")
     _unique(((c.role, c.state, key) for c in p.components for key in c.items), f"{p.id} ingredient path")
     present, absent, unresolved = set(), set(), set()
     roles = set()
@@ -194,13 +197,25 @@ class Catalog:
     composition: Mapping[str, Composition]
 
     def ingredient(self, term):
-        return self.ingredient_names.get(normalize(term))
+        name = normalize(term)
+        key = self.ingredient_names.get(name)
+        if not key and name.endswith("s"):
+            key = self.ingredient_names.get(name[:-1])
+        return key
 
     def ingredient_status(self, preparation, term):
+        composition = self.composition[preparation]
+        name = normalize(term)
+        if name in {"dairy", "meat"}:
+            if name in composition.policies:
+                return "present"
+            return "absent" if composition.complete else "unknown"
         key = self.ingredient(term)
         if not key:
+            if name in MEAT_PROTEINS and composition.complete and "meat" not in composition.policies:
+                return "absent"
             return "unknown"
-        return self.composition[preparation].status(key)
+        return composition.status(key)
 
     def variants(self, name):
         dish = self.dish_names.get(normalize(name))
@@ -224,13 +239,18 @@ class Catalog:
 
     def inspect(self, key):
         p = self.preparations[key]
+        dish = next(d for d in self.manifest.dishes if d.id == p.dish)
+        family = next(f for f in self.manifest.families if f.id == dish.family)
         composition = self.composition[key]
         claims = {c.dimension: c.model_dump(mode="json") for c in p.sensory}
-        sources = {p.source, *(part.source for part in p.components),
+        sources = {p.source, dish.source, *(a.source for a in dish.aliases),
+                   *(part.source for part in p.components),
                    *(source for claim in p.sensory for source in claim.sources)}
         return {
             "scope": self.manifest.scope,
             "release": self.manifest.release,
+            "family": family.name,
+            "dish": dish.model_dump(mode="json"),
             "preparation": p.model_dump(mode="json"),
             "bands": {d: claims.get(d, {}).get("band", "unknown") for d in get_args(Dimension)},
             "present": sorted(composition.present),
@@ -248,6 +268,7 @@ def load(folder: Path = PILOT) -> Catalog:
     _unique((r.id for r in (*all_rows, *m.sources)), "stable ID")
     _unique((s.url for s in m.sources), "source URL")
     _unique((normalize(p.name) for p in preparations), "preparation name")
+    _unique((normalize(f.name) for f in m.families), "family name")
     _unique(((p.dish, normalize(p.scope)) for p in preparations), "preparation scope")
     subjects = {r.id for r in all_rows}
     sources = {s.id: s for s in m.sources}
@@ -257,6 +278,8 @@ def load(folder: Path = PILOT) -> Catalog:
             raise ValueError(f"{s.id}: unknown source subject")
     families = {f.id for f in m.families}
     dishes = {d.id for d in m.dishes}
+    if {d.family for d in m.dishes} != families:
+        raise ValueError("unknown or unused family")
     for d in m.dishes:
         source = sources.get(d.source)
         if (d.family not in families or not source or source.purpose != "recipe" or

@@ -1,0 +1,103 @@
+"""Check a single formulation against a Phase 4 intent. No ranking or menu inference."""
+
+import re
+from dataclasses import dataclass
+
+from ..budget import price_allowed
+from ..eligibility import preparation_supported, title_supported
+from ..food_request import FoodIntent
+from . import Catalog, normalize
+from .schema import Preparation
+
+
+@dataclass(frozen=True)
+class Screening:
+    blockers: tuple[str, ...]
+    review: str
+
+    @property
+    def eligible(self) -> bool:
+        """Recipe-level gate only. A pending match is never released."""
+        return self.review == "accepted" and not self.blockers
+
+
+def _method_evidence(p: Preparation):
+    methods = set(p.methods)
+    return {
+        "preparation_complete": p.methods_complete,
+        "deep_fried": "deep_fried" in methods,
+        "fried": bool(methods & {"deep_fried", "pan_fried", "tempered", "sauteed"}),
+        **{key: key in methods for key in ("baked", "grilled", "steamed")},
+    }
+
+
+def _meets_band(p, feature, direction, text):
+    # Phase 4's demo metadata shares a single crunch axis. Here the two
+    # observations cannot stand in for one another.
+    if feature == "crunch":
+        dimensions = set()
+        if re.search(r"\bcrisp(?:y)?\b", text):
+            dimensions.add("exterior_crispiness")
+        if re.search(r"\bcrunchy\b", text):
+            dimensions.add("crunchiness")
+    else:
+        names = {"spice": "chilli_heat", "sweet": "sweetness", "sour": "tanginess"}
+        dimensions = {names.get(feature, feature)}
+    bands = {"high": {"high", "very_high"}, "low": {"low", "absent"}}.get(direction, set())
+    accepted = {c.dimension for c in p.sensory if c.kind == "assessment" and
+                c.review == "accepted" and c.band in bands}
+    return bool(dimensions) and dimensions <= accepted
+
+
+def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
+    """Explain hard-check failures for one selected recipe, even while review is pending."""
+    request = FoodIntent.model_validate(intent, strict=True)
+    p = catalog.preparations[key]
+    composition = catalog.composition[key]
+    blockers = []
+    if request.contradictions or request.unsupported_constraints:
+        blockers.append("clarification_required")
+    if p.review == "disputed":
+        blockers.append("disputed")
+    if intent.get("restaurant_discovery") or intent.get("location_requested"):
+        blockers.append("offer_unverified")
+    if request.meal_type and request.meal_type != p.meal:
+        blockers.append("meal")
+    if request.cuisine or intent.get("south_indian"):
+        # Dish-level associations do not establish variant-specific geography.
+        blockers.append("cuisine_unverified")
+    text = f" {normalize(request.target_text)} "
+    named = {dish for name, dish in catalog.dish_names.items() if f" {name} " in text}
+    if not title_supported(p.name, intent) or named and named != {p.dish}:
+        blockers.append("dish")
+
+    diets = {d.replace("-", "_") for d in request.dietary_requirements}
+    diets.update(d for d in ("vegan", "vegetarian", "non_vegetarian") if intent.get(d))
+    if diets:
+        if p.diet in {"unknown", "conflicting"}:
+            blockers.append("diet_unverified")
+        elif not all(composition.supports(d) and (d != "vegan" or p.diet == "vegan") for d in diets):
+            blockers.append("diet_conflict")
+
+    excluded = set(request.excluded_ingredients).union(intent.get("exclude_proteins", ()), intent.get("avoid", ()))
+    for term in sorted(excluded):
+        status = catalog.ingredient_status(key, term)
+        if status == "present":
+            blockers.append(f"ingredient_conflict:{term}")
+        elif status != "absent":
+            blockers.append(f"exclusion_unverified:{term}")
+    for term in request.required_ingredients:
+        if catalog.ingredient_status(key, term) != "present":
+            blockers.append(f"required_unverified:{term}")
+
+    methods = _method_evidence(p)
+    for method in request.preparation_restrictions:
+        if not preparation_supported(methods, method):
+            blockers.append(f"method_unverified:{method}")
+    for feature, direction in request.mandatory_attributes.items():
+        if not _meets_band(p, feature, direction, text):
+            blockers.append(f"attribute_unverified:{feature}")
+    # The snapshot has no offers. Never borrow prices from the demo catalog.
+    if not price_allowed(intent, None):
+        blockers.append("price_unverified")
+    return Screening(tuple(blockers), p.review)

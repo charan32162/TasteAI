@@ -1,13 +1,19 @@
 """The published pilot is immutable. Mutate only isolated fixtures."""
 
 import hashlib
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
+from tasteai.food_request import parse_intent
 from tasteai.knowledge import PILOT, load, normalize
+from tasteai.knowledge.__main__ import main
 from tasteai.knowledge.schema import SensoryClaim
+from tasteai.knowledge.screen import screen
 
 
 class SnapshotTest(unittest.TestCase):
@@ -193,3 +199,78 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(before, [d.id for d in FictionalDemoProvider().dishes()])
         self.assertFalse(set(before).intersection(self.catalog.preparations))
         self.assertEqual(len(catalog()), 186)
+
+    def test_inspection_reports_recipe_reasons_only(self):
+        args = ["knowledge", "--show", "గోబీ 65", "--check", "Gobi 65 no deep frying"]
+        with patch("sys.argv", args), redirect_stdout(io.StringIO()) as output:
+            main()
+        fried, baked = json.loads(output.getvalue())
+        self.assertEqual(fried["screening"]["blockers"], ["method_unverified:no_deep_frying"])
+        self.assertEqual(baked["screening"], {"blockers": [], "recipe_eligible": False})
+        self.assertEqual(baked["dish"]["id"], "d02")
+        self.assertIn("oven", {s["id"] for s in baked["sources"]})
+
+    def test_method_history_checks_prior_frying(self):
+        query = parse_intent("Gobi 65 no deep frying")
+        self.rows[2]["methods_complete"] = False
+        self.assertIn("method_unverified:no_deep_frying", screen(self.stage(), "p03", query).blockers)
+        self.rows[2].update(methods_complete=True, methods=["deep_fried", "baked"])
+        self.assertIn("method_unverified:no_deep_frying", screen(self.stage(), "p03", query).blockers)
+
+    def test_secondary_ingredients_and_egg_policy(self):
+        row = self.rows[1]
+        row["components"][1]["items"].append("egg")
+        with self.assertRaisesRegex(ValueError, "unsupported diet"):
+            self.stage()
+        row["diet"] = "non_vegetarian"
+        loaded = self.stage()
+        self.assertIn("diet_conflict", screen(loaded, "p02", parse_intent("vegetarian")).blockers)
+        self.assertIn("ingredient_conflict:egg", screen(loaded, "p02", parse_intent("no egg")).blockers)
+
+    def test_unresolved_side_and_coconut_milk(self):
+        row = self.rows[4]
+        row["components"][0]["items"].append("coconut_milk")
+        self.assertEqual(self.stage().ingredient_status("p05", "milk"), "absent")
+        row["components"].append({**row["components"][0], "role": "side", "items": ["peanut_chutney"]})
+        with self.assertRaisesRegex(ValueError, "scope"):
+            self.stage()
+        row.update(serving="fresh_with_sides", coverage="partial", diet="unknown")
+        catalog = self.stage()
+        self.assertEqual(catalog.ingredient_status("p05", "peanut"), "present")
+        self.assertEqual(catalog.ingredient_status("p05", "paneer"), "unknown")
+        self.assertIn("ingredient_conflict:peanuts",
+                      screen(catalog, "p05", parse_intent("without peanuts")).blockers)
+
+    def test_disputed_evidence_never_qualifies(self):
+        row = self.rows[3]
+        row["diet"] = "conflicting"
+        with self.assertRaisesRegex(ValueError, "quarantined"):
+            self.stage()
+        row["review"] = "disputed"
+        result = screen(self.stage(), "p04", parse_intent("vegan dosa"))
+        self.assertFalse(result.eligible)
+        self.assertIn("disputed", result.blockers)
+        self.assertIn("diet_unverified", result.blockers)
+
+    def test_sensory_review_requires_specific_support(self):
+        # Only this disposable fixture simulates completed human review.
+        row = self.rows[3]
+        row.update(review="accepted", decision="fixture")
+        claim = row["sensory"][0]
+        claim.update(kind="assessment", band="high", review="accepted", decision="fixture")
+        with self.assertRaisesRegex(ValueError, "source"):
+            self.stage()
+        self.manifest["sources"].append({
+            **self.manifest["sources"][3], "id": "fixture", "purpose": "sensory_assessment",
+            "url": "https://example.org/fixture", "applies_to": ["p04"],
+        })
+        claim["sources"] = ["fixture"]
+        catalog = self.stage()
+        self.assertTrue(screen(catalog, "p04", parse_intent("must be crispy")).eligible)
+        self.assertFalse(screen(catalog, "p04", parse_intent("must be crunchy")).eligible)
+        self.assertFalse(screen(catalog, "p04", parse_intent("must be crispy under ₹200")).eligible)
+
+    def test_recipe_cannot_supply_an_offer(self):
+        self.rows[1]["price"] = {"kind": "estimated", "inr": 150, "unit": "plate", "source": "fried"}
+        with self.assertRaisesRegex(ValueError, "offer prices"):
+            self.stage()

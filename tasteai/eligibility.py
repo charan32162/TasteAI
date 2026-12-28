@@ -127,6 +127,17 @@ def title_supported(name, intent):
         rf"\b{re.escape(target.split()[0])}[ -]+65\b", name, re.I))
 
 
+def preparation_supported(attrs, method):
+    """Require coverage of all cooking stages, including any pre-fry."""
+    if attrs.get("preparation_complete") is not True:
+        return False
+    if method == "no_deep_frying":
+        return attrs.get("deep_fried") is False
+    if method == "no_frying":
+        return attrs.get("fried") is False and not attrs.get("deep_fried")
+    return attrs.get(method) is True
+
+
 def eligibility(dish, intent, *, vegetarian, vegan, blocked_terms, blocked_phrases, diagnostics):
     """Return a failure code or None. Demo eligibility is limited to supplied tags."""
     attrs = dish.attributes or {}
@@ -166,15 +177,7 @@ def eligibility(dish, intent, *, vegetarian, vegan, blocked_terms, blocked_phras
         if not required_supported(listed, required):
             return "required_ingredient_unverified"
     for method in intent.get("preparation_restrictions", ()):
-        if attrs.get("preparation_complete") is not True:
-            return "preparation_unverified"
-        if method == "no_deep_frying":
-            supported = attrs.get("deep_fried") is False
-        elif method == "no_frying":
-            supported = attrs.get("fried") is False and not attrs.get("deep_fried")
-        else:
-            supported = attrs.get(method) is True
-        if not supported:
+        if not preparation_supported(attrs, method):
             return "preparation_unverified"
     for feature, direction in intent.get("mandatory_attributes", {}).items():
         value = _numeric_attribute(dish, feature)

@@ -28,7 +28,7 @@ class Source(Record):
     accessed: date
     revision: Text
     rights: Literal["link_and_original_facts"]
-    purpose: Literal["recipe", "component", "terminology"]
+    purpose: Literal["recipe", "component", "terminology", "sensory_assessment"]
     applies_to: Keys  # Stable preparation IDs or dictionary subjects, never a global citation.
 
 
@@ -81,7 +81,8 @@ class SensoryClaim(Record):
     def validate_support(self):
         if self.kind == "description" and self.band != "unknown":
             raise ValueError("description cannot supply a measured band")
-        if self.review == "accepted" and not self.decision:
+        if self.review == "accepted" and (not self.decision or
+                                         self.kind == "assessment" and self.band == "unknown"):
             raise ValueError("accepted sensory claim needs a review reference")
         if self.band == "not_applicable" and not self.decision:
             raise ValueError("not applicable needs a reason")
