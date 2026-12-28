@@ -28,7 +28,8 @@ from tasteai.menu_evidence import (
 )
 from tasteai.menu_photos import DeterministicMenuPhotoExtractor, ExtractedMenuItem
 from tasteai.menu_photo_storage import StoredMenuPhoto
-from tasteai.models import EvidenceChunk, MenuDocument, MenuItemEvidence, MenuSource, Restaurant, RestaurantIdentity
+from tasteai.models import EvidenceChunk, FoodMemory, MenuDocument, MenuItemEvidence, MenuSource, Restaurant, RestaurantIdentity
+from tasteai.rag import RagQueryRateLimit
 from tasteai.osm_provider import OpenStreetMapProvider
 from tasteai.providers import FictionalDemoProvider
 
@@ -46,6 +47,141 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_reference_search_filters_actual_dishes_and_honors_equality(self):
+        from tasteai.tests.test_engine import dish
+
+        items = [
+            dish("expensive", "Paneer Makhani", 260, ingredients=["paneer", "tomato"]),
+            dish("cheap", "Paneer Tikka", 150, ingredients=["paneer"]),
+            dish("at", "Gobi Manchurian", 200, ingredients=["cauliflower"]),
+            dish("low", "Chilli Gobi", 185, ingredients=["cauliflower", "chilli"]),
+            dish("meat", "Chicken 65", 160, False, ingredients=["chicken"]),
+        ]
+        prefix = "Vegetarian alternative to Chicken 65 "
+        checks = [
+            ("I love Chicken 65. Give me something vegetarian without paneer, but keep the crispiness and spicy flavor.", {"low", "at"}),
+            (prefix + "excluding paneer", {"low", "at"}),
+            (prefix + "no paneer", {"low", "at"}),
+            (prefix + "up to ₹200", {"cheap", "at", "low"}),
+            (prefix + "within ₹200", {"cheap", "at", "low"}),
+            (prefix + "within ₹200 excluding paneer", {"low", "at"}),
+            (prefix + "for under ₹200", {"cheap", "low"}),
+            (prefix + "within ₹200, less spicy, no paneer, under ₹200", {"low"}),
+        ]
+        with patch("tasteai.app.catalog_rows", return_value=items):
+            for query, expected in checks:
+                with self.subTest(query=query):
+                    response = self.client.post("/api/v1/food/search", json={"query": query})
+                    self.assertEqual(response.status_code, 200)
+                    data = response.json()
+                    self.assertEqual({r["dish_id"] for r in data["recommendations"]}, expected)
+                    self.assertEqual(data["intent"]["reference_dish"], "chicken 65")
+
+    def test_reference_constraints_in_catalog_pantry_and_chat(self):
+        headers = self.register()
+        query = "Vegetarian alternative to Chicken 65 within ₹200 excluding paneer, no egg"
+        for route, filters in (("food/search", {}), ("food/search", {"pantry": ["rice"]}),
+                               ("agent/chat", {})):
+            with self.subTest(route=route, filters=filters):
+                data = self.client.post("/api/v1/" + route, headers=headers,
+                                        json={"query": query, **filters}).json()
+                self.assertEqual(data["intent"]["reference_dish"], "chicken 65")
+                self.assertTrue(data["recommendations"])
+                for row in data["recommendations"]:
+                    self.assertLessEqual(row["price_inr"], 200)
+                    self.assertTrue(row["vegetarian"])
+                    self.assertNotRegex(str(row["ingredients"]).lower(), r"\b(?:paneer|eggs?|chicken)\b")
+                    if filters:
+                        self.assertTrue(row["pantry"]["available"])
+        for suffix in ("no paneer with paneer", "within", "without"):
+            data = self.client.post("/api/v1/food/search", json={
+                "query": "Vegetarian alternative to Chicken 65 " + suffix}).json()
+            self.assertFalse(data["recommendations"])
+            self.assertTrue(data["clarification"])
+
+    def test_legacy_temporary_memory_keeps_id_and_expiry_when_permanent_is_saved(self):
+        path = "/api/v1/food-memory"
+        headers = self.register()
+        temp = self.client.post(path, headers=headers, json={"text": "Avoid paneer today"}).json()
+        with TestSession() as db:
+            db.get(FoodMemory, temp["id"]).detail = "Asked to avoid paneer."
+            db.commit()
+        saved = self.client.post(path, headers=headers,
+                                 json={"text": "Avoid paneer", "permanence": "explicit"}).json()
+        self.assertNotEqual(temp["id"], saved["id"])
+        self.assertIsNone(saved["expires_at"])
+        rows = {row["id"]: row for row in self.client.get(path, headers=headers).json()}
+        self.assertEqual(rows[temp["id"]]["expires_at"], temp["expires_at"])
+        self.assertEqual(rows[temp["id"]]["permanence"], "temporary")
+        self.assertEqual(rows[saved["id"]]["permanence"], "explicit")
+
+    def test_memory_scopes_coexist_in_either_order_and_repeat(self):
+        path = "/api/v1/food-memory"
+        for first, second in (("explicit", "temporary"), ("temporary", "explicit")):
+            headers = self.register(first + "@example.test")
+            for scope in (first, second, first, second):
+                text = "Avoid paneer" + (" today" if scope == "temporary" else "")
+                response = self.client.post(path, headers=headers, json={"text": text, "permanence": scope})
+                self.assertEqual(response.status_code, 201)
+            saved = self.client.get(path, headers=headers).json()
+            self.assertCountEqual([m["permanence"] for m in saved], ["explicit", "temporary"])
+            permanent = next(m for m in saved if m["permanence"] == "explicit")
+            self.assertIsNone(permanent["expires_at"])
+            with TestSession() as db:
+                temp = next(m for m in saved if m["permanence"] == "temporary")
+                db.get(FoodMemory, temp["id"]).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+                db.commit()
+            self.assertEqual([m["id"] for m in self.client.get(path, headers=headers).json() if m["active"]],
+                             [permanent["id"]])
+            def find_paneer():
+                return self.client.post("/api/v1/food/search", headers=headers,
+                                        json={"query": "paneer"}).json()["recommendations"]
+            self.assertFalse(find_paneer())
+            self.assertEqual(self.client.delete(f"{path}/{permanent['id']}", headers=headers).status_code, 204)
+            self.assertTrue(find_paneer())
+
+    def test_explicit_memory_precedes_inference_and_is_account_scoped(self):
+        path = "/api/v1/food-memory"
+        owner, other = self.register(), self.register("other@example.test")
+        for subject, scopes in (("paneer", ["inferred", "explicit", "inferred"]),
+                                ("mushrooms", ["explicit", "inferred"])):
+            ids = set()
+            for scope in scopes:
+                response = self.client.post(path, headers=owner,
+                                            json={"text": "Avoid " + subject, "permanence": scope})
+                self.assertEqual(response.status_code, 201)
+                ids.add(response.json()["id"])
+            self.assertEqual(len(ids), 1)
+            self.assertEqual(response.json()["permanence"], "explicit")
+            self.assertEqual(self.client.delete(f"{path}/{ids.pop()}", headers=other).status_code, 404)
+        self.assertEqual(self.client.get(path, headers=other).json(), [])
+        self.assertEqual(len(self.client.get(path, headers=owner).json()), 2)
+        self.assertFalse(self.client.post("/api/v1/food/search", headers=owner,
+                                          json={"query": "with paneer"}).json()["recommendations"])
+
+    def test_today_uses_request_timezone_for_direct_and_conversation_memories(self):
+        headers = self.register()
+        path = "/api/v1/food-memory"
+        now = datetime(2032, 3, 14, 6, 30, tzinfo=timezone.utc)
+        with patch("tasteai.app.utc_now", return_value=now):
+            first = self.client.post(path, headers=headers, json={
+                "text": "Avoid paneer today", "time_zone": "Asia/Kolkata", "permanence": "explicit"})
+            self.assertEqual(first.status_code, 201)
+            self.assertEqual(first.json()["permanence"], "temporary")
+            self.assertEqual(datetime.fromisoformat(first.json()["expires_at"]),
+                             datetime(2032, 3, 14, 18, 30, tzinfo=timezone.utc))
+            reply = self.client.post("/api/v1/agent/chat", headers=headers, json={
+                "query": "No chicken today.", "time_zone": "America/New_York"})
+            self.assertEqual(reply.status_code, 200)
+            rows = self.client.get(path, headers=headers).json()
+            chicken = next(m for m in rows if m["subject"] == "chicken")
+            # The UTC offset changes from -05 to -04 during this local day.
+            self.assertEqual(datetime.fromisoformat(chicken["expires_at"]),
+                             datetime(2032, 3, 15, 4, tzinfo=timezone.utc))
+        self.assertEqual(self.client.post(path, headers=headers, json={
+            "text": "Avoid egg today", "time_zone": "Unknown/City"}).status_code, 422)
+        self.assertEqual(len(self.client.get(path, headers=headers).json()), 2)
+
     def test_reference_dish_does_not_filter_the_vegetarian_shortlist(self):
         query = "I love Chicken 65 but I want a vegetarian alternative."
         response = self.client.post("/api/v1/food/search", json={"query": query})
@@ -336,6 +472,11 @@ class ApiTests(unittest.TestCase):
         TEST_ENGINE.dispose()
 
     def setUp(self):
+        # Each case has an independent test database and a fresh request window.
+        limiter = patch.multiple("tasteai.app", request_rate_limiter=RequestRateLimiter(),
+                                 rag_query_rate_limit=RagQueryRateLimit())
+        limiter.start()
+        self.addCleanup(limiter.stop)
         place_lookup_rate_limit.reset()
         Base.metadata.drop_all(bind=TEST_ENGINE)
         Base.metadata.create_all(bind=TEST_ENGINE)
@@ -844,6 +985,12 @@ class ApiTests(unittest.TestCase):
             index = self.client.post("/api/v1/rag/index", headers=auth, json={"limit": 20})
             self.assertEqual(index.status_code, 200, index.text)
             self.assertEqual(index.json()["indexed"], 1)
+            for query in ("I love Chicken Biryani. Give me dosa within ₹300",
+                          "Vegetarian alternative to Chicken Biryani within ₹200 excluding paneer"):
+                with self.subTest(query=query):
+                    retrieved = self.client.post("/api/v1/rag/query", headers=auth, json={"query": query})
+                    self.assertEqual(retrieved.status_code, 200)
+                    self.assertEqual(retrieved.json()["results"], [])
             recommendation = self.client.post(
                 "/api/v1/food/recommend",
                 headers=auth,

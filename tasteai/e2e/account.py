@@ -12,8 +12,10 @@ def run():
         raise ValueError("Provide an isolated local demo server")
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-        page = browser.new_page()
+        page = browser.new_page(timezone_id="Asia/Kolkata")
         page.set_default_timeout(8000)
+        browser_zone = page.evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone")
+        assert browser_zone in {"Asia/Kolkata", "Asia/Calcutta"}
         email = secrets.token_hex(12) + "@example.test"
         password = secrets.token_urlsafe(24)
         updated = secrets.token_urlsafe(24)
@@ -46,6 +48,17 @@ def run():
         expect(page.locator("#memories-list")).to_contain_text("paneer")
         page.click("[data-delete-memory]")
         expect(page.locator("#memories-list")).to_contain_text("No food memories")
+        for phrase in ("Avoid paneer", "Avoid paneer today"):
+            page.fill("#memory-input", phrase)
+            with page.expect_response(lambda r: r.url.endswith("/food-memory") and r.request.method == "POST") as stored:
+                page.click("#memory-form button")
+            assert stored.value.request.post_data_json["time_zone"] == browser_zone
+            expect(page.locator("#memories-list")).to_contain_text("explicit")
+        expect(page.locator("#memories-list")).to_contain_text("temporary")
+        page.locator(".memory-row").filter(has_text="temporary").locator("[data-delete-memory]").click()
+        expect(page.locator(".memory-row")).to_have_count(1)
+        expect(page.locator("#memories-list")).to_contain_text("explicit")
+        print("Permanent and temporary memory scopes passed")
         with page.expect_response("**/users/me/taste-profile") as resumed:
             page.check("#learning-enabled")
         assert resumed.value.json()["learning_enabled"] is True

@@ -110,3 +110,123 @@ class RequestTests(unittest.TestCase):
             row["price"]["amount"] = str(amount)
             return _candidate_scores(row, intent, None, {"price_fit": 1})["price_fit"]
         self.assertGreater(score(201), score(80))
+
+    def test_reference_across_sentences_and_natural_requests(self):
+        for intro, title in (("I love", "Chicken 65"), ("I enjoy", "Hyderabadi Chicken Dum Biryani"),
+                             ("My favourite is", "Fish and Chips"), ("I really like", "Chicken Tikka Masala")):
+            for joiner in (". ", "! ", "? ", "; ", " — ", ", but ", " but ", ".\n", ": "):
+                query = (intro + " " + title + joiner + "Give me something vegetarian without paneer, "
+                         "but keep the crispiness and spicy flavor.")
+                with self.subTest(query=query):
+                    parsed = parse_intent(query)
+                    self.assertEqual(parsed["reference_dish"], title.lower())
+                    self.assertIsNone(parsed["target_dish"])
+                    self.assertEqual(parsed["required_ingredients"], [])
+                    self.assertEqual(parsed["excluded_ingredients"], ["paneer"])
+                    self.assertTrue(parsed["vegetarian"])
+                    self.assertEqual(parsed["attribute_targets"], {"crunch": "high", "spice": "high"})
+                    self.assertFalse(parsed["contradictions"])
+
+    def test_reference_boundaries_preserve_prices_and_exclusions(self):
+        for bound, inclusive in (("under", False), ("below", False), ("less than", False),
+                                 ("within", True), ("maximum", True), ("up to", True),
+                                 ("between ₹150 and", True), ("for under", False)):
+            for exclusion in ("without", "excluding", "avoid", "no", "except"):
+                price, omit = bound + " ₹200", exclusion + " paneer and onion"
+                for tail in (price + " " + omit, omit + " " + price):
+                    with self.subTest(tail=tail):
+                        parsed = parse_intent("Vegetarian alternative to Chicken 65 " + tail)
+                        self.assertEqual(parsed["reference_dish"], "chicken 65")
+                        self.assertEqual(parsed["budget_max"], 200)
+                        self.assertEqual(parsed["budget_max_inclusive"], inclusive)
+                        if bound.startswith("between"):
+                            self.assertEqual(parsed["budget_min"], 150)
+                        self.assertEqual(set(parsed["excluded_ingredients"]), {"paneer", "onion"})
+                        self.assertFalse(parsed["required_ingredients"])
+                        self.assertFalse(parsed["contradictions"])
+
+    def test_reference_target_and_preparation_do_not_cross_clauses(self):
+        intent = parse_intent("I like Chicken 65. Suggest a vegetarian tofu dish, avoid paneer. "
+                              "Must be crispy and spicy, no deep frying.")
+        self.assertEqual(intent["reference_dish"], "chicken 65")
+        self.assertEqual(intent["required_ingredients"], ["tofu"])
+        self.assertEqual(intent["excluded_ingredients"], ["paneer"])
+        self.assertEqual(intent["preparation_restrictions"], ["no_deep_frying"])
+        self.assertEqual(intent["mandatory_attributes"], {"crunch": "high", "spice": "high"})
+        bowl = dish(name="Tofu bowl", ingredients=["tofu"], attributes={"crunch": 8, "spice": 8})
+        self.assertFalse(rank_dishes([bowl], profile(), [], [], intent))
+        bowl.attributes.update(preparation_complete=True, deep_fried=False)
+        self.assertTrue(rank_dishes([bowl], profile(), [], [], intent))
+        bowl.attributes["spice"] = 3
+        self.assertFalse(rank_dishes([bowl], profile(), [], [], intent))
+
+    def test_alternative_refinements_diet_and_compound_ingredients(self):
+        for suffix in ("vegan except paneer", "vegan, no paneer", "vegan paneer vaddu",
+                       "vegan paneer lekunda ₹200 lopala", "vegan excluding paneer; less spicy"):
+            with self.subTest(suffix=suffix):
+                parsed = parse_intent("Alternative to Fish and Chips " + suffix)
+                self.assertEqual(parsed["reference_dish"], "fish and chips")
+                self.assertTrue(parsed["vegan"])
+                self.assertIn("paneer", parsed["excluded_ingredients"])
+                items = [dish("coconut", ingredients=["coconut milk"]),
+                         dish("dairy", ingredients=["milk powder"]), dish("meat", ingredients=["fish stock"])]
+                rows = rank_dishes(items, profile(), [], [], parsed)
+                self.assertEqual([r["dish_id"] for r in rows], ["coconut"])
+
+    def test_reference_fails_closed_for_unresolved_or_conflicting_constraints(self):
+        for tail in ("no", "excluding", "without", "within", "under ₹oops", "must be",
+                     "no paneer with paneer", "with chicken", "between ₹300 and ₹200",
+                     "must be charcoal-roasted", "must contain dragonfruit", "no paneer must be gluten-free"):
+            with self.subTest(tail=tail):
+                parsed = parse_intent("Vegetarian alternative to Chicken 65 " + tail)
+                self.assertTrue(parsed["unsupported_constraints"] or parsed["contradictions"])
+                self.assertFalse(rank_dishes([dish()], profile(), [], [], parsed))
+
+    def test_reference_markers_preserve_dish_names_and_standalone_orders(self):
+        for query, ref in (("Vegan substitute for Fish and Chips without garlic", "fish and chips"),
+                           ("A vegetarian version of Chicken Tikka Masala under 200", "chicken tikka masala"),
+                           ("Something like Chicken 65 but vegetarian no paneer", "chicken 65"),
+                           ("I love Chilli Chicken! Can you suggest a vegan alternative?", "chilli chicken"),
+                           ("A vegetarian replacement for Chicken-65, no eggs", "chicken-65"),
+                           ("Alternative to Chicken 65 (vegetarian, no paneer)", "chicken 65")):
+            with self.subTest(query=query):
+                parsed = parse_intent(query)
+                self.assertEqual(parsed["reference_dish"], ref)
+                self.assertTrue(parsed["vegetarian"])
+                self.assertFalse(parsed["required_ingredients"])
+        self.assertEqual(parse_intent("Chicken 65 under ₹200")["target_dish"], "chicken 65")
+        self.assertEqual(parse_intent("I want chicken biryani")["required_ingredients"], ["chicken"])
+
+    def test_adjacent_restrictions_keep_separate_operands(self):
+        for suffix in ("no garlic excluding paneer", "without garlic avoid paneer",
+                       "except garlic no paneer", "avoid garlic, without paneer",
+                       "exclude paneer and garlic must be crispy", "no paneer or garlic keep it spicy",
+                       "garlic lekunda paneer vaddu", "paneer-free without garlic"):
+            with self.subTest(suffix=suffix):
+                intent = parse_intent("Vegetarian alternative to Chicken 65 " + suffix)
+                self.assertEqual(intent["reference_dish"], "chicken 65")
+                self.assertEqual(set(intent["excluded_ingredients"]), {"garlic", "paneer"})
+                dishes = [dish("ok"), dish("garlic", ingredients=["garlic paste"]),
+                          dish("paneer", ingredients=["paneer-potato dumplings"])]
+                self.assertEqual([r["dish_id"] for r in rank_dishes(dishes, profile(), [], [], intent)], ["ok"])
+
+    def test_positive_requirements_after_negative_clause_survive(self):
+        prefix = "Vegetarian alternative to Chicken 65 "
+        parsed = parse_intent(prefix + "without paneer, must include onion")
+        self.assertEqual(parsed["required_ingredients"], ["onion"])
+        self.assertEqual(parsed["excluded_ingredients"], ["paneer"])
+        for conflict in ("no paneer must include paneer", "avoid garlic, must contain garlic"):
+            parsed = parse_intent(prefix + conflict)
+            self.assertTrue(parsed["contradictions"])
+            self.assertFalse(rank_dishes([dish()], profile(), [], [], parsed))
+
+    def test_soft_qualities_do_not_become_ingredients_after_an_exclusion(self):
+        for tail in ("not too oily", "not too sour", "not too spicy"):
+            parsed = parse_intent("Vegetarian alternative to Chicken 65, no garlic, " + tail)
+            self.assertEqual(parsed["excluded_ingredients"], ["garlic"])
+            self.assertIn("low", parsed["attribute_targets"].values())
+        for subject in ("mushrooms", "biryani"):
+            intent = parse_intent("I'm tired of " + subject)
+            self.assertIn(subject, intent["avoid"])
+            self.assertFalse(intent["required_ingredients"])
+            self.assertIsNone(intent["target_dish"])

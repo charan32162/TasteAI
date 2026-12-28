@@ -55,6 +55,22 @@ def run():
             assert updated["intent"]["budget_max"] == 1000
             assert updated["recommendations"] and all(not r["vegetarian"] for r in updated["recommendations"])
             expect(page.locator("#limits")).to_contain_text("Non-vegetarian")
+            page.fill("#search-input", "I love Chicken 65. Give me something vegetarian without paneer, but keep the crispiness and spicy flavor.")
+            with page.expect_response("**/food/search") as initial:
+                page.press("#search-input", "Enter")
+            parsed = initial.value.json()
+            assert parsed["intent"]["reference_dish"] == "chicken 65"
+            assert parsed["intent"]["attribute_targets"] == {"crunch": "high", "spice": "high"}
+            assert parsed["recommendations"]
+            expect(page.locator("#limits")).to_contain_text("Reference · chicken 65")
+            page.fill("#refinement", "within ₹200, no egg")
+            with page.expect_response("**/food/search") as refined:
+                page.press("#refinement", "Enter")
+            dishes = refined.value.json()["recommendations"]
+            assert dishes and all(d["vegetarian"] and d["price_inr"] <= 200
+                                  and "paneer" not in str(d["ingredients"]).lower() for d in dishes)
+            expect(page.locator("#limits")).to_contain_text("Up to ₹200")
+            print("Reference and budget refinement passed", width)
             assert not errors, errors
             print("passed", width)
             page.close()
