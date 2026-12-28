@@ -1,0 +1,271 @@
+"""Load one immutable reference snapshot. No database, demo rows or network access."""
+
+import hashlib
+import json
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+from typing import Mapping, get_args
+
+from ..eligibility import dietary_conflict
+from .schema import Dimension, Ingredient, Manifest, Preparation
+
+PILOT = Path(__file__).with_name("pilot")
+
+
+def normalize(text: str) -> str:
+    """Preserve Telugu vowel signs and viramas, including when surrounded by punctuation."""
+    text = unicodedata.normalize("NFC", text.casefold())
+    chars = (c if unicodedata.category(c)[0] in "LMN" else " " for c in text)
+    return " ".join("".join(chars).split())
+
+
+def _unique(values, label):
+    seen = set()
+    for value in values:
+        if not value or value in seen:
+            raise ValueError(f"empty or duplicate {label}: {value}")
+        seen.add(value)
+
+
+def _object(pairs):
+    _unique((k for k, _ in pairs), "JSON key")
+    return dict(pairs)
+
+
+def _parse(model, line, context):
+    try:
+        # Pydantic's JSON decoder otherwise silently accepts duplicate object keys.
+        json.loads(line, object_pairs_hook=_object)
+        return model.model_validate_json(line)
+    except ValueError as exc:
+        raise ValueError(f"{context}: {exc}") from exc
+
+
+def _rows(folder, filename, model, expected_count, digest):
+    content = (folder / filename).read_text(encoding="utf-8")
+    rows = tuple(_parse(model, line, f"{filename}:{i}")
+                 for i, line in enumerate(content.splitlines(), 1))
+    if len(rows) != expected_count or hashlib.sha256(content.encode()).hexdigest() != digest:
+        raise ValueError(f"{filename}: count or fingerprint mismatch")
+    return rows
+
+
+def _names(rows, sources):
+    result = {}
+    for row in rows:
+        for alias in row.aliases:
+            source = sources.get(alias.source)
+            if not source or source.purpose != "terminology" or row.id not in source.applies_to:
+                raise ValueError(f"{row.id}: invalid alias source {alias.source}")
+            telugu = any("\u0c00" <= c <= "\u0c7f" for c in alias.value)
+            if telugu != (alias.language == "te"):
+                raise ValueError(f"{row.id}: alias script mismatch")
+        for spelling in (row.name, *(a.value for a in row.aliases)):
+            key = normalize(spelling)
+            if not key or key in result:
+                raise ValueError(f"{row.id}: empty or ambiguous alias {spelling}")
+            result[key] = row.id
+    return MappingProxyType(result)
+
+
+def _expand(ingredients):
+    paths = {}
+
+    def expand(key, trail):
+        if key in trail:
+            raise ValueError(f"ingredient cycle at {key}")
+        if key not in ingredients:
+            raise ValueError(f"unknown ingredient {key}")
+        if key not in paths:
+            item = ingredients[key]
+            _unique(item.includes, f"{key} constituent")
+            if item.policy != "unresolved" and bool(item.includes) != (item.policy == "compound"):
+                raise ValueError(f"{key}: compound needs an explicit composition")
+            members = {key}
+            for child in item.includes:
+                members.update(expand(child, trail | {key}))
+            policies = {ingredients[x].policy for x in members}
+            for name in (item.name, *(a.value for a in item.aliases)):
+                if dietary_conflict(name, True, False) and not policies & {"egg", "meat", "unresolved"}:
+                    raise ValueError(f"{key}: incompatible vegetarian metadata")
+                if dietary_conflict(name, False, True) and not policies & {"dairy", "other_animal", "unresolved"}:
+                    raise ValueError(f"{key}: incompatible vegan metadata")
+            paths[key] = frozenset(members)
+        return paths[key]
+
+    for key in ingredients:
+        expand(key, set())
+    return paths
+
+
+@dataclass(frozen=True)
+class Composition:
+    present: frozenset[str]
+    unresolved: frozenset[str]
+    policies: frozenset[str]
+    complete: bool
+
+    def status(self, key):
+        if key in self.present:
+            return "present"
+        return "absent" if self.complete else "unknown"
+
+    def supports(self, diet):
+        if diet == "non_vegetarian":
+            return bool(self.policies & {"egg", "meat"})
+        if diet not in {"vegetarian", "vegan"}:
+            return False
+        blocked = {"egg", "meat"}
+        if diet == "vegan":
+            blocked.update(("dairy", "other_animal"))
+        return self.complete and not self.policies & blocked
+
+
+def _validate(p, ingredients, paths, sources):
+    def check(key, purposes):
+        src = sources.get(key)
+        if not src or src.purpose not in purposes or p.id not in src.applies_to:
+            raise ValueError(f"{p.id}: missing or out-of-scope source {key}")
+
+    check(p.source, {"recipe"})
+    if p.price.kind != "unknown":
+        raise ValueError(f"{p.id}: reference recipes cannot assert offer prices")
+    if p.review == "accepted" and not p.decision:
+        raise ValueError(f"{p.id}: missing review reference")
+    _unique((c.dimension for c in p.sensory), f"{p.id} sensory dimension")
+    for c in p.sensory:
+        _unique(c.sources, f"{p.id} sensory source")
+        for key in c.sources:
+            check(key, {"recipe"})
+    _unique(((c.role, c.state, key) for c in p.components for key in c.items), f"{p.id} ingredient path")
+    present, absent, unresolved = set(), set(), set()
+    roles = set()
+    omitted = set()
+    selected = set()
+    conflict = p.diet == "conflicting" or any(c.review == "disputed" for c in p.sensory)
+    for c in p.components:
+        check(c.source, {"recipe", "component"})
+        if sources[c.source].purpose == "recipe" and c.source != p.source:
+            raise ValueError(f"{p.id}: another recipe cannot fill a missing component")
+        for key in c.items:
+            if key not in paths:
+                raise ValueError(f"{p.id}: unknown ingredient {key}")
+            if c.state == "present":
+                roles.add(c.role)
+                selected.add((c.role, key))
+                present.update(paths[key])
+            elif c.state == "omitted":
+                omitted.add((c.role, key))
+            elif c.state == "absent":
+                absent.add(key)
+            elif c.state in {"unknown", "conflicting"}:
+                unresolved.update(paths[key])
+                conflict |= c.state == "conflicting"
+    if conflict and p.review != "disputed":
+        raise ValueError(f"{p.id}: dispute must be quarantined")
+    if absent & (present | unresolved) or selected & omitted:
+        raise ValueError(f"{p.id}: contradictory ingredient absence")
+    if ("side" in roles) != (p.serving == "fresh_with_sides"):
+        raise ValueError(f"{p.id}: serving scope contradicts side selection")
+    if p.form == "plain" and "filling" in roles:
+        raise ValueError(f"{p.id}: plain preparation with filling")
+    unresolved.update(k for k in present if ingredients[k].policy == "unresolved")
+    complete = p.coverage == "complete"
+    if complete and (unresolved or not roles & {"base", "batter"} or
+                     p.form == "filled" and "filling" not in roles or
+                     p.form == "coated" and "coating" not in roles):
+        raise ValueError(f"{p.id}: incomplete ingredient coverage")
+    result = Composition(frozenset(present), frozenset(unresolved),
+                         frozenset(ingredients[k].policy for k in present), complete)
+    if p.diet not in {"unknown", "conflicting"} and not result.supports(p.diet):
+        raise ValueError(f"{p.id}: unsupported diet {p.diet}")
+    return result
+
+
+@dataclass(frozen=True)
+class Catalog:
+    manifest: Manifest
+    ingredients: Mapping[str, Ingredient]
+    preparations: Mapping[str, Preparation]
+    ingredient_names: Mapping[str, str]
+    dish_names: Mapping[str, str]
+    composition: Mapping[str, Composition]
+
+    def ingredient(self, term):
+        return self.ingredient_names.get(normalize(term))
+
+    def ingredient_status(self, preparation, term):
+        key = self.ingredient(term)
+        if not key:
+            return "unknown"
+        return self.composition[preparation].status(key)
+
+    def variants(self, name):
+        dish = self.dish_names.get(normalize(name))
+        return tuple(p for p in self.preparations.values() if p.dish == dish)
+
+    def summary(self):
+        rows = self.preparations.values()
+        return {
+            "release": self.manifest.release,
+            "families": len(self.manifest.families),
+            "dishes": len(self.manifest.dishes),
+            "preparations": len(rows),
+            "ingredients": len(self.ingredients),
+            "complete": sum(c.complete for c in self.composition.values()),
+            "disputed": sum(p.review == "disputed" for p in rows),
+            "accepted": sum(p.review == "accepted" for p in rows),
+            "descriptions": sum(c.kind == "description" for p in rows for c in p.sensory),
+            "assessed": sum(c.kind == "assessment" and c.review == "accepted"
+                            for p in rows for c in p.sensory),
+        }
+
+    def inspect(self, key):
+        p = self.preparations[key]
+        composition = self.composition[key]
+        claims = {c.dimension: c.model_dump(mode="json") for c in p.sensory}
+        sources = {p.source, *(part.source for part in p.components),
+                   *(source for claim in p.sensory for source in claim.sources)}
+        return {
+            "scope": self.manifest.scope,
+            "release": self.manifest.release,
+            "preparation": p.model_dump(mode="json"),
+            "bands": {d: claims.get(d, {}).get("band", "unknown") for d in get_args(Dimension)},
+            "present": sorted(composition.present),
+            "unresolved": sorted(composition.unresolved),
+            "sources": [s.model_dump(mode="json") for s in self.manifest.sources if s.id in sources],
+        }
+
+
+def load(folder: Path = PILOT) -> Catalog:
+    """Validate before returning. A failed load cannot change a previously loaded snapshot."""
+    m = _parse(Manifest, (folder / "manifest.json").read_text(encoding="utf-8"), "manifest.json")
+    ingredients = _rows(folder, "ingredients.jsonl", Ingredient, m.ingredient_count, m.ingredients_sha256)
+    preparations = _rows(folder, "preparations.jsonl", Preparation, m.preparation_count, m.preparations_sha256)
+    all_rows = (*m.families, *m.dishes, *ingredients, *preparations)
+    _unique((r.id for r in (*all_rows, *m.sources)), "stable ID")
+    _unique((s.url for s in m.sources), "source URL")
+    _unique((normalize(p.name) for p in preparations), "preparation name")
+    _unique(((p.dish, normalize(p.scope)) for p in preparations), "preparation scope")
+    subjects = {r.id for r in all_rows}
+    sources = {s.id: s for s in m.sources}
+    for s in m.sources:
+        _unique(s.applies_to, f"{s.id} subject")
+        if not set(s.applies_to) <= subjects:
+            raise ValueError(f"{s.id}: unknown source subject")
+    families = {f.id for f in m.families}
+    dishes = {d.id for d in m.dishes}
+    for d in m.dishes:
+        source = sources.get(d.source)
+        if (d.family not in families or not source or source.purpose != "recipe" or
+                not any(p.dish == d.id and p.id in source.applies_to for p in preparations)):
+            raise ValueError(f"{d.id}: invalid family or identity source")
+    if {p.dish for p in preparations} != dishes:
+        raise ValueError("unknown or unused dish identity")
+    by_id = {i.id: i for i in ingredients}
+    paths = _expand(by_id)
+    composition = {p.id: _validate(p, by_id, paths, sources) for p in preparations}
+    return Catalog(m, MappingProxyType(by_id), MappingProxyType({p.id: p for p in preparations}),
+                   _names(ingredients, sources), _names(m.dishes, sources), MappingProxyType(composition))

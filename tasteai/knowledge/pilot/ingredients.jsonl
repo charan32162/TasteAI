@@ -1,0 +1,56 @@
+{"id":"ginger","name":"ginger","policy":"plant"}
+{"id":"garlic","name":"garlic","policy":"plant"}
+{"id":"turmeric","name":"turmeric","policy":"plant"}
+{"id":"cumin","name":"cumin","policy":"plant"}
+{"id":"coriander","name":"coriander","policy":"plant"}
+{"id":"chilli","name":"chilli","policy":"plant"}
+{"id":"mustard","name":"mustard","policy":"plant"}
+{"id":"curry_leaves","name":"curry leaves","policy":"plant"}
+{"id":"sugar","name":"sugar","policy":"plant"}
+{"id":"onion","name":"onion","policy":"plant"}
+{"id":"potato","name":"potato","policy":"plant"}
+{"id":"lemon","name":"lemon","policy":"plant"}
+{"id":"coconut","name":"coconut","policy":"plant"}
+{"id":"peanut","name":"peanut","policy":"plant"}
+{"id":"cashew","name":"cashew","policy":"plant"}
+{"id":"chickpeas","name":"chickpeas","policy":"plant"}
+{"id":"black_pepper","name":"black pepper","policy":"plant"}
+{"id":"sunflower","name":"sunflower","policy":"plant"}
+{"id":"egg","name":"egg","policy":"egg","aliases":[{"value":"గుడ్డు","language":"te","source":"teg2","kind":"attested"},{"value":"గుడ్లు","language":"te","source":"teg2","kind":"attested"},{"value":"guddu","language":"te-Latn","source":"teg2","kind":"transliteration"},{"value":"gudlu","language":"te-Latn","source":"teg2","kind":"transliteration"}]}
+{"id":"chicken","name":"chicken","policy":"meat"}
+{"id":"milk","name":"milk","policy":"dairy","aliases":[{"value":"పాలు","language":"te","source":"te2","kind":"attested"},{"value":"paalu","language":"te-Latn","source":"te2","kind":"transliteration"}]}
+{"id":"ghee","name":"ghee","policy":"compound","aliases":[{"value":"నెయ్యి","language":"te","source":"te3","kind":"attested"},{"value":"neyyi","language":"te-Latn","source":"te3","kind":"transliteration"}],"includes":["milk"]}
+{"id":"paneer","name":"paneer","policy":"compound","aliases":[{"value":"పనీర్","language":"te","source":"teg","kind":"attested"}],"includes":["milk"]}
+{"id":"rice","name":"rice","policy":"plant","aliases":[{"value":"బియ్యం","language":"te","source":"te1","kind":"attested"},{"value":"biyyam","language":"te-Latn","source":"te1","kind":"transliteration"}]}
+{"id":"urad","name":"urad dal","policy":"plant","aliases":[{"value":"మినపప్పు","language":"te","source":"te1","kind":"attested"},{"value":"minapappu","language":"te-Latn","source":"te1","kind":"transliteration"}]}
+{"id":"fenugreek","name":"fenugreek","policy":"plant","aliases":[{"value":"మెంతులు","language":"te","source":"te1","kind":"attested"},{"value":"menthulu","language":"te-Latn","source":"te1","kind":"transliteration"}]}
+{"id":"salt","name":"salt","policy":"mineral","aliases":[{"value":"ఉప్పు","language":"te","source":"te1","kind":"attested"},{"value":"uppu","language":"te-Latn","source":"te1","kind":"transliteration"}]}
+{"id":"water","name":"water","policy":"mineral"}
+{"id":"cauliflower","name":"cauliflower","policy":"plant","aliases":[{"value":"gobi","language":"en","source":"eng","kind":"attested"},{"value":"కాలీఫ్లవర్","language":"te","source":"teg","kind":"attested"},{"value":"గోబీ","language":"te","source":"teg","kind":"attested"},{"value":"gobee","language":"te-Latn","source":"teg","kind":"transliteration"}]}
+{"id":"wheat","name":"wheat","policy":"plant"}
+{"id":"wheat_flour","name":"wheat flour","policy":"compound","aliases":[{"value":"maida","language":"en","source":"eng","kind":"attested"}],"includes":["wheat"]}
+{"id":"coconut_milk","name":"coconut milk","policy":"compound","includes":["coconut"]}
+{"id":"coconut_oil","name":"coconut oil","policy":"compound","includes":["coconut","vegetable_oil"]}
+{"id":"sunflower_oil","name":"sunflower oil","policy":"compound","includes":["sunflower","vegetable_oil"]}
+{"id":"yogurt","name":"yogurt","policy":"compound","includes":["milk"]}
+{"id":"rice_flour","name":"rice flour","policy":"compound","includes":["rice"]}
+{"id":"poha","name":"poha","policy":"compound","includes":["rice"]}
+{"id":"chana_dal","name":"chana dal","policy":"compound","includes":["chickpeas"]}
+{"id":"gram_flour","name":"gram flour","policy":"compound","includes":["chickpeas"]}
+{"id":"kashmiri_chilli","name":"kashmiri chilli","policy":"compound","includes":["chilli"]}
+{"id":"green_chilli","name":"green chilli","policy":"compound","includes":["chilli"]}
+{"id":"cornstarch","name":"cornstarch","policy":"compound","includes":["maize"]}
+{"id":"lemon_juice","name":"lemon juice","policy":"compound","includes":["lemon"]}
+{"id":"maize","name":"maize","policy":"plant"}
+{"id":"vegetable_oil","name":"vegetable oil","policy":"plant"}
+{"id":"garam_masala","name":"garam masala","policy":"unresolved"}
+{"id":"frying_oil","name":"frying oil","policy":"unresolved"}
+{"id":"chilli_sauce","name":"chilli sauce","policy":"unresolved"}
+{"id":"ginger_garlic_paste","name":"ginger garlic paste","policy":"compound","includes":["ginger","garlic"]}
+{"id":"vinegar","name":"vinegar","policy":"unresolved"}
+{"id":"peanut_chutney","name":"peanut chutney","policy":"unresolved","includes":["peanut"]}
+{"id":"coconut_chutney","name":"coconut chutney","policy":"unresolved","includes":["coconut"]}
+{"id":"sambar","name":"sambar","policy":"unresolved"}
+{"id":"asafoetida","name":"asafoetida","policy":"unresolved"}
+{"id":"unspecified_oil","name":"unspecified oil","policy":"unresolved"}
+{"id":"paste_additives","name":"unspecified paste additives","policy":"unresolved"}

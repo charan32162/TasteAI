@@ -1,11 +1,16 @@
 """Evidence-aware screening shared by discovery and approved menu search."""
+from __future__ import annotations
+
 import math
 import re
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from .budget import price_allowed
 from .food_request import MEAT_PROTEINS, PROTEINS
-from .models import Dish
+
+if TYPE_CHECKING:
+    from .models import Dish
 
 
 def _numeric_attribute(dish: Dish, feature: str) -> float | None:
