@@ -51,6 +51,86 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertNotIn("short_9", response.text)
 
+    def test_feedback_replay_idempotence_and_correction(self):
+        headers = self.register()
+        other = self.register("other@example.test")
+        path, profile = "/api/v1/food/feedback", "/api/v1/users/me/taste-profile"
+        get = lambda: self.client.get(profile, headers=headers).json()
+        initial = get()
+        payload = {"dish_id": "dish-0003", "action": "tried", "rating": 5, "request_key": "dinner"}
+        first = self.client.post(path, headers=headers, json=payload).json()
+        second = self.client.post(path, headers=headers, json=payload).json()
+        self.assertEqual(first["event_id"], second["event_id"])
+        self.assertEqual(second["learning"], "already_recorded")
+        self.assertEqual(self.client.post(path, headers=headers, json={**payload, "rating": 1}).status_code, 409)
+        self.assertEqual(len(self.client.get("/api/v1/food/history", headers=headers).json()), 1)
+        self.assertEqual(get()["feature_provenance"]["spice"], "inferred")
+        event = f"/api/v1/food/history/{first['event_id']}"
+        self.assertEqual(self.client.patch(event, headers=other, json={"rating": 1}).status_code, 404)
+        self.assertEqual(self.client.patch(event, headers=headers, json={"rating": 1}).status_code, 200)
+        self.assertLess(get()["features"]["spice"], initial["features"]["spice"])
+        self.assertEqual(self.client.patch(profile, headers=headers, json={"features": {"sweet": 9}}).status_code, 200)
+        self.assertEqual(self.client.delete(event, headers=headers).status_code, 204)
+        final = get()
+        self.assertEqual(final["features"], {**initial["features"], "sweet": 9})
+        self.assertEqual(final["feature_provenance"], {"sweet": "explicit"})
+        self.assertFalse(final["preferred_cuisines"])
+        self.assertFalse(final["liked_ingredients"])
+
+    def test_pause_does_not_backfill_and_reset_preserves_profile_rules(self):
+        h = self.register()
+        root, activity = "/api/v1/users/me/taste-profile", "/api/v1/food/history"
+        feedback = "/api/v1/food/feedback"
+        settings = {"learning_enabled": False, "dietary_restrictions": ["vegetarian"],
+                    "disliked_ingredients": ["onion"]}
+        self.assertFalse(self.client.patch(root, headers=h, json=settings).json()["learning_enabled"])
+        def submit(action):
+            return self.client.post(feedback, headers=h, json={"dish_id": "dish-0001", "action": action}).json()
+        self.assertEqual(submit("like")["learning"], "paused")
+        self.assertEqual(self.client.patch(root, headers=h, json={"learning_enabled": True}).json()["feature_provenance"], {})
+        submit("save")
+        one, two = submit("too_spicy"), submit("not_spicy_enough")
+        self.assertEqual(self.client.get(root, headers=h).json()["feature_provenance"]["spice"], "mixed")
+        self.client.delete(activity + "/" + str(two["event_id"]), headers=h)
+        self.assertEqual(self.client.get(root, headers=h).json()["feature_provenance"], {"spice": "learned"})
+        self.assertNotEqual(one["event_id"], two["event_id"])
+        self.assertEqual(self.client.delete(root, headers=h).status_code, 204)
+        after = self.client.get(root, headers=h).json()
+        self.assertEqual(after["dietary_restrictions"], ["vegetarian"])
+        self.assertEqual(after["disliked_ingredients"], ["onion"])
+        self.assertFalse(after["feature_provenance"])
+        self.assertEqual(len(self.client.get(activity, headers=h).json()), 3)
+        self.assertEqual(self.client.delete(activity, headers=h).status_code, 204)
+        self.assertEqual([r["action"] for r in self.client.get(activity, headers=h).json()], ["save"])
+        self.assertEqual(len(self.client.get("/api/v1/food/saved", headers=h).json()), 1)
+
+    def test_request_only_and_conversation_memory_are_separate(self):
+        headers = self.register()
+        def ask(text):
+            return self.client.post("/api/v1/agent/chat", headers=headers, json={"query": text}).json()
+        path = "/api/v1/food-memory"
+        self.assertIsNone(ask("No paneer for this meal.")["memory_recorded"])
+        self.assertEqual(self.client.get(path, headers=headers).json(), [])
+        self.assertEqual(ask("No chicken today.")["memory_recorded"]["permanence"], "temporary")
+        self.assertEqual(ask("Remember that I dislike mushrooms.")["memory_recorded"]["subject"], "mushrooms")
+        self.assertEqual(self.client.post("/api/v1/food/search", headers=headers, json={
+            "query": "chicken"}).json()["recommendations"], [])
+        ask("Forget my previous preference.")
+        self.assertEqual([row["subject"] for row in self.client.get(path, headers=headers).json()], ["chicken"])
+        self.client.delete("/api/v1/agent/history", headers=headers)
+        self.assertEqual(self.client.get(path, headers=headers).json(), [])
+        self.assertTrue(self.client.post("/api/v1/food/search", headers=headers, json={
+            "query": "chicken"}).json()["recommendations"])
+
+    def test_invalid_feedback_is_atomic(self):
+        h = self.register()
+        for extra in [{"evidence_id": 1}, {"action": "save", "rating": 5}, {"rating": True}]:
+            response = self.client.post("/api/v1/food/feedback", headers=h,
+                                        json={"action": "tried", "dish_id": "dish-0001", **extra})
+            self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.client.get("/api/v1/food/history", headers=h).json(), [])
+        self.assertFalse(self.client.get("/api/v1/users/me/taste-profile", headers=h).json()["feature_provenance"])
+
     def test_regional_followups_and_exclusions(self):
         for query, forbidden in [("Rice lekunda breakfast kavali", "rice"),
                                  ("Paneer vaddu, spicy ga undali", "paneer")]:

@@ -74,6 +74,7 @@ def _target(text):
 def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     text = query.lower().replace("’", "'")
     reference, text = _target(text)
+    text = re.sub(r"\b(?:remember that i dislike|never (?:recommend|suggest)|do not recommend|don't recommend)\s+", "avoid ", text)
     text = re.sub(r"\b(?:i want|give me|suggest)\s+(?:an?\s+)?(?=(?:vegan|vegetarian|veg)\b)", "", text)
     text = re.sub(r"\b(?:alternative|substitute|replacement)\b", " ", text)
     text = re.sub(r"\b(?:for this meal|just this time|today|for now)\b", " ", text)

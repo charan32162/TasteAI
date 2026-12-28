@@ -38,10 +38,11 @@ from .engine import (
     intent_weights,
     ranking_weights,
     taste_transfer_comparison,
-    update_profile_from_feedback,
-    update_profile_from_rating,
 )
 from .evidence_discovery import search_menu_evidence
+from .feedback import apply_settings, lock_profile, replay, snapshot
+from .food_request import scope_of
+from .engine import active_memories, is_exclusion
 from .agent import AgentState, MAX_AGENT_STEPS, MAX_AGENT_TOOL_CALLS, ToolRegistry, ToolResultOutput, ToolSpec, ToolQueryInput, run_bounded_food_flow
 from .ai_providers import AIProviderError, HashEmbeddingProvider, QueryIntent, configured_embedding_provider, configured_llm_provider, embedding_provider_status, llm_provider_configured, llm_provider_status
 from .models import (
@@ -94,6 +95,7 @@ from .restaurant_discovery import discover_restaurants, filter_places_by_radius
 from .schemas import (
     FEATURE_NAMES,
     FoodFeedbackRequest,
+    RatingCorrection,
     EvidenceSearchRequest,
     FoodMemoryRequest,
     FoodSearchRequest,
@@ -421,6 +423,7 @@ def save_memory(
 
 def profile_payload(profile: TasteProfile) -> dict:
     return {
+        "learning_enabled": profile.learning_enabled,
         "features": profile.features,
         "feature_provenance": profile.feature_provenance,
         "preferred_cuisines": profile.preferred_cuisines,
@@ -448,14 +451,16 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     intent["meal_type"] = request_data.meal or intent["meal_type"]
     intent["reference_id"] = request_data.similar_to
     dishes = catalog_rows(db)
+    learning_dishes = dishes
     events = list(
         db.scalars(
             select(FoodEvent)
             .options(joinedload(FoodEvent.dish))
             .where(FoodEvent.user_id == user.id)
-            .order_by(FoodEvent.created_at)
+            .order_by(FoodEvent.created_at, FoodEvent.id)
         )
     ) if user else []
+    events = [e for e in events if (e.learning_context or {}).get("enabled", True)]
     memories = list(db.scalars(select(FoodMemory).where(FoodMemory.user_id == user.id))) if user else []
     known_dish_names = {
         normalize_dish_name(event.dish.name)
@@ -493,7 +498,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     ))
     location_only = bool(intent["location_requested"] or intent["restaurant_discovery"]) and not has_food_intent
     evidence_result = None
-    if not catalog_filters and not intent["south_indian"] and not location_only and not any(m.permanence == "explicit" for m in memories):
+    if not catalog_filters and not intent["south_indian"] and not location_only and not any(is_exclusion(m) for m in active_memories(memories)):
         evidence_result = search_menu_evidence(
             db,
             request_data.query,
@@ -528,7 +533,8 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
                 diagnostics["unknown_dish"] = not dishes
         ranked = [] if location_only else rank_dishes(
             dishes, profile, events, memories, intent, exploration,
-            len(dishes) if catalog_filters else request_data.limit, diagnostics=diagnostics
+            len(dishes) if catalog_filters else request_data.limit, diagnostics=diagnostics,
+            learning_dishes=learning_dishes,
         )
         if catalog_filters:
             ranked = order_matches(ranked, coverage, seed, request_data.limit)
@@ -742,16 +748,8 @@ def get_taste_profile(db: Session = Depends(get_db), user: User = Depends(curren
 
 @app.patch("/api/v1/users/me/taste-profile")
 def update_taste_profile(body: TasteProfileUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    profile = ensure_profile(db, user.id)
-    if body.features is not None:
-        profile.features = {**profile.features, **body.features}
-        provenance = dict(profile.feature_provenance or {})
-        provenance.update({feature: "explicit" for feature in body.features})
-        profile.feature_provenance = provenance
-    for field in ("preferred_cuisines", "liked_ingredients", "disliked_ingredients", "dietary_restrictions"):
-        value = getattr(body, field)
-        if value is not None:
-            setattr(profile, field, value)
+    profile = lock_profile(db, user.id) or ensure_profile(db, user.id)
+    apply_settings(db, profile, body)
     db.commit()
     db.refresh(profile)
     return profile_payload(profile)
@@ -815,11 +813,12 @@ def evidence_food_search(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Sign in to use your Taste DNA for menu evidence ranking.",
         )
-    profile = ensure_profile(db, user.id) if body.use_taste_profile and user else None
+    profile = _menu_profile(db, user, body.use_taste_profile)
     return search_menu_evidence(
         db,
         body.query,
         profile=profile,
+        blocked_by_memory=bool(user and _has_active_exclusion(db, user.id)),
         budget_max=body.budget_max,
         limit=body.limit,
     )
@@ -845,11 +844,26 @@ def reindex_approved_evidence(
         _close_optional_provider(embedder)
 
 
+def _menu_profile(db: Session, user: User | None, personalize: bool):
+    if user is None:
+        return None
+    profile = ensure_profile(db, user.id)
+    if personalize:
+        return profile
+    # Withholding taste personalization must not switch off dietary rules.
+    return TasteProfile(dietary_restrictions=profile.dietary_restrictions,
+                        disliked_ingredients=profile.disliked_ingredients,
+                        liked_ingredients=[], preferred_cuisines=[], features={})
+
+
+def _has_active_exclusion(db: Session, user_id: int) -> bool:
+    rows = db.scalars(select(FoodMemory).where(FoodMemory.user_id == user_id))
+    return any(is_exclusion(m) for m in active_memories(list(rows)))
+
+
 def _requires_ingredient_evidence(db: Session, user: User) -> bool:
     profile = ensure_profile(db, user.id)
-    return bool(profile.dietary_restrictions or profile.disliked_ingredients or db.scalar(
-        select(FoodMemory.id).where(FoodMemory.user_id == user.id, FoodMemory.permanence == "explicit").limit(1)
-    ))
+    return bool(profile.dietary_restrictions or profile.disliked_ingredients or _has_active_exclusion(db, user.id))
 
 
 @app.post("/api/v1/rag/query")
@@ -1229,10 +1243,11 @@ def discover_restaurant_candidates(
     restaurant_provider = configured_restaurant_provider()
     if restaurant_provider.enabled:
         _lookup_rate_limit(request)
-    profile = ensure_profile(db, user.id) if body.use_taste_profile and user else None
+    profile = _menu_profile(db, user, body.use_taste_profile)
     started = time.perf_counter()
     try:
-        result = discover_restaurants(db, restaurant_provider, body, profile=profile)
+        result = discover_restaurants(db, restaurant_provider, body, profile=profile,
+                                      blocked_by_memory=bool(user and _has_active_exclusion(db, user.id)))
     except RestaurantProviderError as error:
         duration_ms = round((time.perf_counter() - started) * 1000, 2)
         logger.warning(
@@ -1566,41 +1581,53 @@ def food_feedback(body: FoodFeedbackRequest, db: Session = Depends(get_db), user
     if rating is None and body.action in {"like", "dislike"}:
         rating = 5 if body.action == "like" else 1
     kind = "save" if body.action == "save" else "reject" if body.action in {"reject", "wrong_dish", "different"} else body.action if body.action in {"too_expensive", "too_spicy", "not_spicy_enough", "too_oily"} else "tried"
+    profile = lock_profile(db, user.id) or ensure_profile(db, user.id)
+    existing = None
+    if body.request_key:
+        existing = db.scalar(select(FoodEvent).where(
+            FoodEvent.user_id == user.id, FoodEvent.request_key == body.request_key))
+        if existing and (existing.dish_id, existing.evidence_id, existing.rating, existing.note,
+                         (existing.learning_context or {}).get("action")) != (
+                body.dish_id, body.evidence_id, rating, body.note, body.action):
+            raise HTTPException(409, "Feedback identifier already used for another submission.")
+    if body.action == "save" and not existing:
+        existing = db.scalar(select(FoodEvent).where(
+            FoodEvent.user_id == user.id, FoodEvent.dish_id == body.dish_id,
+            FoodEvent.evidence_id == body.evidence_id, FoodEvent.kind == "save"))
+    if existing:
+        return {"recorded": True, "event_id": existing.id, "action": body.action,
+                "dish_id": body.dish_id, "evidence_id": body.evidence_id,
+                "profile_updated": False, "learned_feature": None, "learning": "already_recorded"}
+    enabled = profile.learning_enabled and kind != "save"
     event = FoodEvent(
-        user_id=user.id,
-        dish_id=dish.id if dish else None,
-        evidence_id=evidence.id if evidence else None,
-        kind=kind,
-        rating=rating,
-        note=body.note,
+        user_id=user.id, dish_id=body.dish_id, evidence_id=body.evidence_id, kind=kind,
+        rating=rating, note=body.note, request_key=body.request_key,
+        learning_context=snapshot(dish, evidence, body.action, enabled),
     )
     db.add(event)
-    profile = ensure_profile(db, user.id)
-    if rating is not None and dish is not None:
-        update_profile_from_rating(profile, dish, rating)
-    learned_feature = update_profile_from_feedback(profile, body.action)
-    if body.note:
-        extracted = capture_memory(body.note)
-        if extracted:
-            subject, detail = extracted
-            db.add(FoodMemory(user_id=user.id, kind="experience", subject=subject, detail=detail, permanence="inferred"))
-    db.commit()
+    try:
+        db.flush()
+        learned_feature = replay(db, profile, event.id) if enabled else None
+        event_id = event.id
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "Feedback could not be recorded. Review your recent activity.") from exc
     return {
-        "recorded": True,
-        "action": body.action,
-        "dish_id": dish.id if dish else None,
-        "evidence_id": evidence.id if evidence else None,
-        "profile_updated": rating is not None or learned_feature is not None,
+        "recorded": True, "event_id": event_id, "action": body.action,
+        "dish_id": body.dish_id, "evidence_id": body.evidence_id,
+        "profile_updated": bool(learned_feature or (enabled and dish and rating and rating != 3)),
         "learned_feature": learned_feature,
-        "learning": "bounded_one_point_adjustment" if learned_feature else "interaction_recorded",
+        "learning": ("bounded_one_point_adjustment" if learned_feature else
+                     "paused" if not profile.learning_enabled else "interaction_recorded"),
     }
 
 
-def event_history(db: Session, user_id: int, kind: str | None = None) -> list[FoodEvent]:
+def event_history(db: Session, user_id: int, kind: str | None = None, *, offset=0, limit=100) -> list[FoodEvent]:
     query = select(FoodEvent).options(joinedload(FoodEvent.dish).joinedload(Dish.restaurant)).where(FoodEvent.user_id == user_id)
     if kind:
         query = query.where(FoodEvent.kind == kind)
-    return list(db.scalars(query.order_by(FoodEvent.created_at.desc()).limit(100)).unique())
+    return list(db.scalars(query.order_by(FoodEvent.created_at.desc(), FoodEvent.id.desc()).offset(offset).limit(limit)).unique())
 
 
 @app.delete("/api/v1/food/saved/{dish_id}", status_code=204)
@@ -1614,12 +1641,15 @@ def unsave_dish(dish_id: str, db: Session = Depends(get_db), user: User = Depend
 @app.delete("/api/v1/users/me/taste-profile", status_code=204)
 def reset_preferences(db: Session = Depends(get_db), user: User = Depends(current_user)):
     # Keep explicit dietary restrictions, memories and activity separate.
-    profile = ensure_profile(db, user.id)
+    profile = lock_profile(db, user.id) or ensure_profile(db, user.id)
+    db.execute(update(FoodEvent).where(FoodEvent.user_id == user.id).values(
+        learning_context={"enabled": False}))
+    profile.learning_base = None
     profile.features = DEFAULT_FEATURES.copy()
     profile.feature_provenance = {}
     profile.preferred_cuisines = []
     profile.liked_ingredients = []
-    profile.disliked_ingredients = []
+    # Exclusions, explicit memories and dietary rules have a separate lifetime.
     db.commit()
 
 
@@ -1629,18 +1659,45 @@ def clear_conversation_memory(db: Session = Depends(get_db), user: User = Depend
     db.commit()
 
 
+@app.patch("/api/v1/food/history/{event_id}")
+def correct_rating(event_id: int, body: RatingCorrection, db: Session = Depends(get_db),
+                   user: User = Depends(current_user)):
+    profile = lock_profile(db, user.id) or ensure_profile(db, user.id)
+    event = db.scalar(select(FoodEvent).where(FoodEvent.user_id == user.id, FoodEvent.id == event_id))
+    if not event:
+        raise HTTPException(404, "Activity not found.")
+    if event.kind != "tried" or event.rating is None:
+        raise HTTPException(422, "Only a rating can be corrected.")
+    event.rating = body.rating
+    replay(db, profile)
+    db.commit()
+    return {"event_id": event.id, "rating": event.rating}
+
+
 @app.delete("/api/v1/food/history/{event_id}", status_code=204)
 def remove_event(event_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    db.execute(delete(FoodEvent).where(FoodEvent.id == event_id, FoodEvent.user_id == user.id))
+    profile = lock_profile(db, user.id) or ensure_profile(db, user.id)
+    deleted = db.execute(delete(FoodEvent).where(FoodEvent.id == event_id, FoodEvent.user_id == user.id))
+    if deleted.rowcount:
+        replay(db, profile)
+    db.commit()
+
+
+@app.delete("/api/v1/food/history", status_code=204)
+def clear_activity(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    profile = lock_profile(db, user.id) or ensure_profile(db, user.id)
+    db.execute(delete(FoodEvent).where(FoodEvent.user_id == user.id, FoodEvent.kind != "save"))
+    replay(db, profile)
     db.commit()
 
 
 @app.get("/api/v1/food/history")
-def food_history(db: Session = Depends(get_db), user: User = Depends(current_user)):
+def food_history(db: Session = Depends(get_db), user: User = Depends(current_user),
+                 offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=100)):
     return [{
         "id": event.id, "action": event.kind, "rating": event.rating, "note": event.note,
         "created_at": event.created_at, "dish_id": event.dish_id, "dish_name": event.dish.name if event.dish else None, "evidence_id": event.evidence_id,
-    } for event in event_history(db, user.id)]
+    } for event in event_history(db, user.id, offset=offset, limit=limit)]
 
 
 @app.get("/api/v1/food/saved")
@@ -1665,8 +1722,13 @@ def create_food_memory(body: FoodMemoryRequest, db: Session = Depends(get_db), u
     if not extracted:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Could not identify a food preference. Try “never recommend paneer” or “avoid spicy food today”.")
     subject, detail = extracted
-    permanence = "temporary" if body.permanence == "temporary" else "explicit" if body.permanence == "explicit" or body.text.lower().startswith("never ") else "inferred"
-    expires = datetime.now(timezone.utc) + timedelta(days=1) if permanence == "temporary" else None
+    scope = scope_of(body.text)
+    if scope == "meal":
+        raise HTTPException(422, "Use this exclusion in the current search instead of saving it.")
+    permanence = ("temporary" if scope == "today" or body.permanence == "temporary"
+                  else "explicit" if body.permanence == "explicit" or
+                  body.text.lower().startswith(("never ", "remember ")) else "inferred")
+    expires = _next_midnight() if permanence == "temporary" else None
     memory = save_memory(db, user.id, "preference", subject, detail, permanence, expires)
     db.commit()
     db.refresh(memory)
@@ -1693,6 +1755,11 @@ def delete_food_memory(memory_id: int, db: Session = Depends(get_db), user: User
     db.commit()
 
 
+def _next_midnight():
+    local = datetime.now().astimezone()
+    return (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
 @app.post("/api/v1/agent/chat")
 def agent_chat(
     body: FoodSearchRequest,
@@ -1701,14 +1768,41 @@ def agent_chat(
     user: User | None = Depends(optional_current_user),
 ):
     memory_result = None
-    extracted = capture_memory(body.query) if user else None
-    if extracted and user:
-        subject, detail = extracted
-        permanence = "temporary" if "today" in body.query.lower() else "explicit" if body.query.lower().startswith("never ") else "inferred"
-        expires = datetime.now(timezone.utc) + timedelta(days=1) if permanence == "temporary" else None
-        memory = save_memory(db, user.id, "conversation", subject, detail, permanence, expires)
-        db.commit()
-        memory_result = {"subject": subject, "permanence": permanence}
+    normalized = body.query.casefold().strip().rstrip(".!?")
+    if user and normalized == "forget my previous preference":
+        previous = db.scalar(select(FoodMemory).where(
+            FoodMemory.user_id == user.id, FoodMemory.kind == "conversation"
+        ).order_by(FoodMemory.created_at.desc(), FoodMemory.id.desc()).limit(1))
+        if previous:
+            db.delete(previous)
+            db.commit()
+        result = search_results(db, user, FoodSearchRequest())
+        result.update(memory_recorded=None, message="Removed the latest conversation preference."
+                      if previous else "No conversation preference was stored.")
+        return result
+    scope = scope_of(body.query)
+    if user and scope == "today":
+        parsed = parse_intent(body.query)
+        if not parsed["contradictions"] and not parsed["unsupported_constraints"]:
+            subjects = parsed["excluded_ingredients"]
+            if parsed["spice_level"] == "low":
+                subjects = [*subjects, "spicy"]
+            for subject in subjects:
+                save_memory(db, user.id, "conversation", subject, f"Avoid {subject} today.",
+                            "temporary", _next_midnight())
+                memory_result = {"subject": subject, "permanence": "temporary"}
+            if memory_result:
+                db.commit()
+    elif user and scope == "request":
+        extracted = capture_memory(body.query)
+        explicit = normalized.startswith(("remember ", "never ", "do not recommend ", "don't recommend "))
+        habitual = normalized.startswith("i usually prefer ") and ensure_profile(db, user.id).learning_enabled
+        if extracted and (explicit or habitual):
+            subject, detail = extracted
+            permanence = "explicit" if explicit else "inferred"
+            save_memory(db, user.id, "conversation", subject, detail, permanence, None)
+            db.commit()
+            memory_result = {"subject": subject, "permanence": permanence}
     client_id = request.client.host if request.client else "unknown"
 
     def understand(query: str) -> dict:

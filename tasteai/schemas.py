@@ -41,6 +41,7 @@ class LoginRequest(BaseModel):
 
 
 class TasteProfileUpdate(BaseModel):
+    learning_enabled: bool | None = Field(default=None, strict=True)
     features: dict[str, int] | None = None
     preferred_cuisines: list[str] | None = None
     liked_ingredients: list[str] | None = None
@@ -382,11 +383,17 @@ class TasteTransferRequest(BaseModel):
         return value
 
 
+class RatingCorrection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rating: int = Field(ge=1, le=5, strict=True)
+
+
 class FoodFeedbackRequest(BaseModel):
+    request_key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,80}$")
     dish_id: str | None = Field(default=None, min_length=1, max_length=80)
     evidence_id: int | None = Field(default=None, ge=1)
     action: str
-    rating: int | None = Field(default=None, ge=1, le=5)
+    rating: int | None = Field(default=None, ge=1, le=5, strict=True)
     note: str | None = Field(default=None, max_length=1000)
 
     @field_validator("action")
@@ -402,6 +409,13 @@ class FoodFeedbackRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_feedback_target(self):
+        if self.dish_id is not None and self.evidence_id is not None:
+            raise ValueError("Choose a single feedback target.")
+        if self.rating is not None and self.action not in {"like", "dislike", "tried"}:
+            raise ValueError("A rating must describe a dish experience.")
+        if self.rating is not None and ((self.action == "like" and self.rating < 4)
+                                        or (self.action == "dislike" and self.rating > 2)):
+            raise ValueError("Rating contradicts the feedback action.")
         if self.dish_id is None and self.evidence_id is None:
             raise ValueError("Feedback must reference a dish or approved evidence.")
         return self

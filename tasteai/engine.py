@@ -55,11 +55,23 @@ def intent_weights() -> dict[str, float]:
 
 def active_memories(memories: list[FoodMemory]) -> list[FoodMemory]:
     now = datetime.now(timezone.utc)
-    return [memory for memory in memories if memory.expires_at is None or memory.expires_at.replace(tzinfo=timezone.utc) > now]
+    return [memory for memory in memories if memory.expires_at is None or (memory.expires_at if memory.expires_at.tzinfo else memory.expires_at.replace(tzinfo=timezone.utc)) > now]
+
+
+def is_exclusion(memory):
+    return memory.permanence in {"explicit", "temporary"} and memory.subject != "spicy"
 
 
 def capture_memory(text: str) -> tuple[str, str] | None:
-    normalized = text.lower()
+    normalized = text.lower().strip()
+    preference = re.fullmatch(
+        r"(?:remember (?:that )?i dislike|no|avoid|without)\s+([a-z][a-z -]{0,35}?)"
+        r"(?:\s+(?:today|for now|for this meal|just this time|tonight))?[.!]?", normalized)
+    if preference and preference[1] not in {"spicy", "spicy food", "spice", "hot"}:
+        subject = preference[1].strip()
+        return subject, f"Asked to avoid {subject}."
+    if re.fullmatch(r"i usually prefer less spicy food[.!]?", normalized):
+        return "spicy", "Prefers milder food."
     temporary = re.search(r"\b(?:avoid|no)\s+(?:any\s+)?(?:spicy|spice|hot)(?:\s+food)?\s+(?:today|for now)\b", normalized)
     if temporary:
         return "spicy", "Asked to avoid spicy food temporarily."
@@ -233,8 +245,12 @@ def rank_dishes(
     exploration: float = 0.3,
     limit: int = 10,
     diagnostics: dict | None = None,
+    *, learning_dishes=None,
 ) -> list[dict[str, Any]]:
     weights = ranking_weights()
+    events = [event for event in events if event.user_id == profile.user_id
+              and (event.learning_context or {}).get("enabled", True)]
+    memories = [m for m in memories if m.user_id == profile.user_id]
     known = {event.dish_id for event in events if event.kind in {"tried", "like", "dislike"}}
     mode = intent.get("recommendation_mode", "auto")
     now = datetime.now(timezone.utc)
@@ -245,16 +261,17 @@ def rank_dishes(
     ratings: dict[str, list[int]] = {}
     for event in events:
         if event.rating is not None:
-            ratings.setdefault(event.dish_id, []).append(event.rating)
+            ratings[event.dish_id] = [event.rating]
     live_memories = active_memories(memories)
     excluded = [*intent.get("avoid", []), *profile.disliked_ingredients]
-    excluded.extend(memory.subject for memory in live_memories if memory.permanence == "explicit")
+    excluded.extend(m.subject for m in live_memories if is_exclusion(m))
     dietary_terms = {item.strip().lower() for item in profile.dietary_restrictions}
     profile_unsupported = [
         term for term in dietary_terms
         if term not in {"vegetarian", "vegan", "plant-based"}
     ]
-    temporary_spice_avoid = any(memory.subject.lower() == "spicy" and memory.permanence == "temporary" for memory in live_memories)
+    if not intent.get("spice_level") and any(m.subject == "spicy" for m in live_memories):
+        intent = {**intent, "spice_level": "low", "attribute_targets": {**intent.get("attribute_targets", {}), "spice": "low"}}
     budget = intent.get("budget_max")
     if intent.get("unsupported_constraints") or intent.get("contradictions") or profile_unsupported:
         return []
@@ -269,7 +286,8 @@ def rank_dishes(
     cheapest = min((d.price_inr for d in dishes if d.price_inr is not None), default=None) if intent.get("affordable") else None
     scoring_weights = intent_weights()
     active_features = [name for name in FEATURES
-                       if (profile.feature_provenance or {}).get(name) in {"explicit", "inferred", "legacy"}]
+                       if (profile.feature_provenance or {}).get(name) in {"explicit", "inferred", "legacy", "learned"}
+                       and name in profile.features]
     result = []
     for dish in dishes:
         failure = eligibility(dish, intent, vegetarian=vegetarian, vegan=vegan,
@@ -331,8 +349,6 @@ def rank_dishes(
         shift = max(0.0, min(1.0, exploration)) * (0.02 if has_explicit_intent else 0.06)
         blended_weights["novelty"] += shift
         blended_weights["taste"] -= shift
-        if taste is not None and temporary_spice_avoid and dish.attributes.get("spice", 0) >= 7:
-            taste *= 0.55
         inferred_penalty = 0.0
         for memory in live_memories:
             if memory.permanence != "inferred":
@@ -363,7 +379,7 @@ def rank_dishes(
         elif mode in {"different", "surprise"} and dish.id not in known:
             explanations.append("This keeps your hard constraints while exploring beyond your recent choices.")
         if dish_ratings:
-            explanations.append(f"Your previous rating for this dish averaged {sum(dish_ratings) / len(dish_ratings):.1f}/5.")
+            explanations.append(f"Your latest rating for this dish was {dish_ratings[-1]}/5.")
         if profile.preferred_cuisines and dish.cuisine in profile.preferred_cuisines:
             explanations.append(f"{dish.cuisine} is in your preferred cuisines.")
         matched_likes = [item for item in profile.liked_ingredients if _matches_term(dish, item)]
@@ -409,7 +425,7 @@ def rank_dishes(
             "explanation": explanation,
             "confidence_label": "heuristic estimate",
         })
-    personalize(result, dishes, profile, events, now, exploration, mode)
+    personalize(result, dishes, profile, events, now, exploration, mode, learning_dishes=learning_dishes)
     ranked = sorted(result, key=lambda item: (-item["match_percent"], item["name"], item["dish_id"]))
     if mode not in {"different", "surprise"}:
         return ranked[:limit]

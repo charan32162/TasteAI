@@ -113,6 +113,7 @@ def search_menu_evidence(
     restaurant_identity_ids: set[str] | None = None,
     mode: str = "auto",
     known_dish_names: set[str] | None = None,
+    blocked_by_memory: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     if not isinstance(query, str) or len(query) > 500:
@@ -140,6 +141,9 @@ def search_menu_evidence(
     unsupported_profile_dietary = sorted(
         profile_dietary - {"vegetarian", "vegan", "plant-based"}
     )
+    if blocked_by_memory:
+        return _empty_result(query, dish_query, intent, policy, weights, "memory_unverified",
+                             "This menu cannot verify your saved exclusions.")
     if intent["unsupported_constraints"] or intent["contradictions"] or unsupported_profile_dietary:
         reasons = [
             *intent["unsupported_constraints"],
