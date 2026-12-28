@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .budget import parse_budget, price_allowed
-from .eligibility import dietary_conflict, required_supported
+from .eligibility import dietary_conflict, required_supported, title_supported
 from .engine import NON_VEG, parse_intent
 from .menu_evidence import normalize_dish_name, restaurants_with_dish_evidence
 from .models import CanonicalDish, DishAlias, TasteProfile
@@ -221,6 +221,9 @@ def search_menu_evidence(
             exclude("conflicting_evidence")
             continue
 
+        if _dietary_conflict_in_sources(selected_rows, intent, profile_dietary):
+            exclude("dietary_conflict")
+            continue
         representative = max(
             selected_rows,
             key=lambda row: (
@@ -434,6 +437,23 @@ def _empty_result(
     }
 
 
+def _dietary_conflict_in_sources(rows, intent, profile_dietary):
+    """A representative row must not hide evidence from another current source."""
+    vegan = intent["vegan"] or bool(profile_dietary & {"vegan", "plant-based"})
+    vegetarian = vegan or intent["vegetarian"] or "vegetarian" in profile_dietary
+    labels = {str(label).casefold().strip().replace("-", " ").replace("_", " ")
+              for row in rows for label in (row.get("food_type"), *(row.get("dietary_attributes") or []))}
+    claims_veg = bool(labels & {"veg", "vegetarian", "vegan", "plant based"})
+    claims_meat = bool(labels & {"non veg", "non vegetarian", "nonveg", "egg", "eggetarian"})
+    if (claims_meat and (vegetarian or claims_veg)) or (intent["non_vegetarian"] and claims_veg):
+        return True
+    for row in rows:
+        text = " ".join(str(row.get(key) or "") for key in INGREDIENT_EVIDENCE_FIELDS)
+        if dietary_conflict(text, vegetarian or claims_veg, vegan or "vegan" in labels):
+            return True
+    return False
+
+
 def _has_conflicting_claims(rows: list[dict[str, Any]]) -> bool:
     prices = {
         (
@@ -458,6 +478,16 @@ def _has_conflicting_claims(rows: list[dict[str, Any]]) -> bool:
     return len(availability) > 1
 
 
+def price_origin(row):
+    if row["price"]["state"] != "known":
+        return "unknown"
+    if row["source_type"] == "user_captured_menu_photo":
+        return "user_provided"
+    if row["evidence_state"] == "verified":
+        return "verified_observation"
+    return "menu_observation"
+
+
 def _merge_candidate_evidence(
     rows: list[dict[str, Any]],
     representative: dict[str, Any],
@@ -469,6 +499,7 @@ def _merge_candidate_evidence(
     for row in rows[1:]:
         common_dietary.intersection_update(row["dietary_attributes"] or [])
     chosen_price = dict(price_source["price"])
+    chosen_price["origin"] = price_origin(price_source)
     chosen_price["source_id"] = price_source["source_id"]
     chosen_price["evidence_id"] = price_source["evidence_id"]
     availability_rows = [
@@ -565,6 +596,8 @@ def _hard_constraint_failure(
     vegetarian = vegan or intent["vegetarian"] or "vegetarian" in profile_dietary
     if dietary_conflict(text, vegetarian, vegan):
         return "dietary_conflict"
+    if not title_supported(candidate["dish"]["name"], intent):
+        return "dish_mismatch"
     if not required_supported(candidate["dish"]["name"], intent["required_ingredients"]):
         return "required_ingredient_unverified"
     if intent.get("non_vegetarian"):
@@ -748,10 +781,11 @@ def _candidate_scores(
     price_amount = price["amount"] or price["maximum"]
     if price["state"] == "known" and price["currency"] == "INR" and price_amount is not None:
         amount = float(Decimal(price_amount))
-        budget = intent.get("budget_max")
-        target = budget if budget is not None else intent.get("budget_target")
+        target = intent.get("budget_target")
         if target:
-            scores["price_fit"] = max(0.0, min(100.0, 100.0 * (1 - amount / float(target))))
+            scores["price_fit"] = max(0.0, 100.0 * (1 - abs(amount - target) / target))
+        elif intent.get("budget_max"):
+            scores["price_fit"] = max(0.0, min(100.0, 100.0 * (1 - amount / intent["budget_max"])))
     taste_signals = []
     if profile and profile.preferred_cuisines and candidate["dish"]["cuisine"]:
         taste_signals.append(

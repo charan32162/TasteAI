@@ -25,6 +25,14 @@ const FEATURE_LABELS = {
   crunch: "Crunch", texture: "Texture", portion_size: "Portion size",
   price_sensitivity: "Price sensitivity", adventure: "Adventurousness"
 };
+function priceSource(item) {
+  return ({
+    synthetic: "Fictional menu", user_provided: "User-provided menu photo",
+    verified_observation: "Verified menu price", menu_observation: "Listed menu price",
+    estimate: "Estimated price", unknown: "Price unknown"
+  })[item.price_source] || "Unverified price";
+}
+
 const FEATURE_DEFAULTS = { spice: 4, sweet: 5, sour: 5, salty: 5, richness: 5, oiliness: 5, smokiness: 5, crunch: 5, texture: 5, portion_size: 5, price_sensitivity: 6, adventure: 4 };
 
 async function api(path, options = {}) {
@@ -121,7 +129,8 @@ function requestBody(query = $("#search-input").value) {
 }
 
 function renderCard(item, interactive = signedIn(), bestMatch = false, saved = false) {
-  const scope = item.evidence ? "Approved menu entry" : "Fictional menu · sample price and ingredient tags";
+  const scope = item.evidence ? `Approved menu entry · ${priceSource(item)}` :
+    item.eligibility_scope === "synthetic_tags" ? "Fictional menu · sample price and ingredient tags" : priceSource(item);
   const attributeTags = ["spice", "crunch", "portion_size"].filter((feature) => Number.isFinite(item.attributes?.[feature])).map((feature) => `
     <span class="attribute-tag">${escapeHtml(feature === "portion_size" ? "portion" : feature)} ${escapeHtml(item.attributes[feature])}/10</span>
   `).join("");
@@ -250,7 +259,10 @@ async function discover(query = "", scrollToResults = true) {
       intent.budget_target && "Around ₹" + intent.budget_target,
       intent.budget_scope === "person" && "Per person",
       intent.reference_dish && "Reference · " + intent.reference_dish,
-      intent.preparation_restrictions?.includes("no_deep_frying") && "No deep frying",
+      ...(intent.preparation_restrictions || []).map(rule => ({
+        no_deep_frying: "No deep frying", no_frying: "No frying", steamed: "Steamed only",
+        baked: "Baked only", grilled: "Grilled only"
+      })[rule]),
       intent.spice_level && intent.spice_level + " spice",
       body.cuisine, (body.meal || intent.meal_type)?.replaceAll("_", " "),
       ...new Set([...intent.avoid, ...intent.exclude_proteins].map(x => "No " + x)),
@@ -926,7 +938,7 @@ $("#compare-open").addEventListener("click", () => {
     ["Budget", d => d.price_inr == null || !state.ceiling ? null : "₹" + (state.ceiling - d.price_inr) + " remaining"],
     ["In pantry", d => d.pantry && d.pantry.coverage + "% of tags"],
     ["Price", d => d.price_inr == null ? null : "₹" + d.price_inr],
-    ["Price source", d => d.price_source === "synthetic" ? "Fictional menu" : d.evidence ? "Approved menu" : "Unverified"],
+    ["Price source", priceSource],
     ["Diet", d => typeof d.vegetarian !== "boolean" ? null : d.vegetarian ? "Vegetarian" : "Non-vegetarian"],
     ["Spice / 10", d => d.attributes?.spice],
     ["Crunch / 10", d => d.attributes?.crunch],

@@ -319,13 +319,15 @@ def rank_dishes(
             history_score = min(history_score if history_score is not None else 50.0, 8.0)
         if price is None:
             price_score = None
-        elif budget is None:
+        elif budget is None or intent.get("budget_target") is not None:
             target_price = intent.get("budget_target")
             if target_price is None and intent.get("affordable"):
                 target_price = cheapest
-            if target_price is None:
-                target_price = 350 - 25 * int(profile.features.get("price_sensitivity", 5))
-            price_score = max(0.0, 100.0 - abs(price - target_price) * 0.35)
+            price_origin = (profile.feature_provenance or {}).get("price_sensitivity")
+            if target_price is None and price_origin in {"explicit", "learned", "legacy", "inferred"}:
+                target_price = 350 - 25 * profile.features["price_sensitivity"]
+            price_score = (max(0.0, 100.0 - abs(price - target_price) * 0.35)
+                           if target_price is not None else None)
         else:
             price_score = max(0.0, 100.0 - (price / budget) * 35.0)
         novelty_score = 18.0 if dish.id in known else 100.0

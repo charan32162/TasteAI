@@ -46,6 +46,17 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_reference_dish_does_not_filter_the_vegetarian_shortlist(self):
+        query = "I love Chicken 65 but I want a vegetarian alternative."
+        response = self.client.post("/api/v1/food/search", json={"query": query})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["intent"]["reference_dish"], "chicken 65")
+        self.assertIsNone(data["intent"]["target_dish"])
+        self.assertTrue(data["recommendations"])
+        self.assertTrue(all(row["vegetarian"] and row["price_source"] == "synthetic"
+                            for row in data["recommendations"]))
+
     def test_invalid_auth_input_is_not_echoed(self):
         response = self.client.post("/api/v1/auth/register", json={"password": "short_9"})
         self.assertEqual(response.status_code, 422)

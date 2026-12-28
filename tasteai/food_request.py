@@ -79,9 +79,17 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     text = re.sub(r"\b(?:alternative|substitute|replacement)\b", " ", text)
     text = re.sub(r"\b(?:for this meal|just this time|today|for now)\b", " ", text)
     prep = []
-    if re.search(r"\b(?:no|avoid|without|not)\s+deep[- ]fr(?:y|ying|ied)\b", text):
-        prep.append("no_deep_frying")
-        text = re.sub(r"\b(?:no|avoid|without|not)\s+deep[- ]fr(?:y|ying|ied)\b", " ", text)
+    for label, pattern in (
+        ("no_deep_frying", r"\b(?:no|avoid|without|not)\s+deep[- ]fr(?:y|ying|ied)\b"),
+        ("no_frying", r"\b(?:no|avoid|without|not)\s+fr(?:y|ying|ied)\b"),
+    ):
+        text, found = re.subn(pattern, " ", text)
+        if found:
+            prep.append(label)
+    for method in ("steamed", "baked", "grilled"):
+        text, found = re.subn(rf"\b(?:(?:must be|only)\s+{method}|{method}\s+only)\b", " ", text)
+        if found:
+            prep.append(method)
     text = re.sub(r"\b(?:exclude|excluding|skip|hold the|remove)\b", "avoid", text)
     text = re.sub(r"\b([a-z]+)\s+(?:lekunda|vaddu)\b", r"without \1. ", text)
     bounds = parse_bounds(text, budget_max)
@@ -239,7 +247,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     restaurant_discovery = bool(re.search(r"\b(?:restaurant|restaurants|place to eat|places to eat)\b", text))
     location_requested = bool(re.search(r"\b(?:near me|nearby|around here|close to me|in my area)\b", text))
     understood = bool(
-        non_veg or protein or excluded_proteins or spice or attribute_targets or vegetarian or budget is not None
+        prep or non_veg or protein or excluded_proteins or spice or attribute_targets or vegetarian or budget is not None
         or budget_target is not None or avoid or adventure or affordable or value_requested
         or unsupported or location_requested
     )
@@ -303,5 +311,6 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
         "restaurant_discovery": restaurant_discovery,
         "location_requested": location_requested,
     }
-    data["target_dish"] = " ".join(data["dish_terms"]) or None
+    numbered = re.search(r"\b(chicken|paneer|gobi|mushroom|fish|prawn)[ -]+65\b", negative_text)
+    data["target_dish"] = numbered[1] + " 65" if numbered else " ".join(data["dish_terms"]) or None
     return FoodIntent.model_validate(data).model_dump()

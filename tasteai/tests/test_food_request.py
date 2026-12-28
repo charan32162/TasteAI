@@ -2,7 +2,9 @@ import unittest
 from decimal import Decimal
 
 from tasteai.budget import price_allowed
-from tasteai.evidence_discovery import _within_budget
+from tasteai.evidence_discovery import (
+    _candidate_scores, _dietary_conflict_in_sources, _within_budget, price_origin,
+)
 from tasteai.engine import parse_intent, rank_dishes
 from tasteai.tests.test_engine import dish, profile
 
@@ -62,3 +64,45 @@ class RequestTests(unittest.TestCase):
         result = rank_dishes([item], profile(), [], [], parse_intent("must be crispy, no deep frying"))
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["eligibility_scope"], "synthetic_tags")
+
+    def test_named_target_and_preparation_require_support(self):
+        item = dish(name="Chicken curry", ingredients=["chicken"], vegetarian=False)
+        target = parse_intent("Chicken 65 under 250")
+        self.assertEqual(target["target_dish"], "chicken 65")
+        self.assertFalse(rank_dishes([item], profile(), [], [], target))
+        item.name = "Chicken 65"
+        self.assertTrue(rank_dishes([item], profile(), [], [], target))
+        for query in ("no frying", "not fried", "must be steamed", "steamed only"):
+            self.assertFalse(rank_dishes([item], profile(), [], [], parse_intent(query)), query)
+        item.attributes.update(preparation_complete=True, steamed=True, fried=False)
+        self.assertTrue(rank_dishes([item], profile(), [], [], parse_intent("steamed only, no frying")))
+        item.attributes["deep_fried"] = True
+        self.assertFalse(rank_dishes([item], profile(), [], [], parse_intent("not fried")))
+
+    def test_conflicting_secondary_source_cannot_be_hidden(self):
+        row = {"food_type": "veg", "dish_name": "Bowl", "dietary_attributes": ["vegetarian"]}
+        for extra in ({"food_type": "non_veg"}, {"description": "rice with chicken stock"}):
+            self.assertTrue(_dietary_conflict_in_sources([row, {**row, **extra}], parse_intent("veg"), set()))
+        coconut = {**row, "description": "coconut milk"}
+        self.assertFalse(_dietary_conflict_in_sources([coconut], parse_intent(""), {"vegan"}))
+        self.assertTrue(_dietary_conflict_in_sources([row, {**row, "description": "cream"}],
+                                                    parse_intent(""), {"vegan"}))
+
+    def test_price_origin_and_soft_target_across_rankers(self):
+        user = profile()
+        user.features["price_sensitivity"] = 6
+        unknown = rank_dishes([dish()], user, [], [], parse_intent(""))[0]
+        self.assertIsNone(unknown["components"]["price"])
+        intent = parse_intent("around 200, under 250")
+        rows = rank_dishes([dish("cheap", price=80), dish("near", price=201)], user, [], [], intent)
+        self.assertEqual(rows[0]["dish_id"], "near")
+        row = {"price": {"state": "known", "amount": "80", "currency": "INR"},
+               "evidence_state": "verified", "source_type": "schema_org_jsonld",
+               "freshness": {"state": "fresh"}, "availability": {"state": "unknown"}}
+        self.assertEqual(price_origin(row), "verified_observation")
+        self.assertEqual(price_origin({**row, "source_type": "user_captured_menu_photo"}), "user_provided")
+        self.assertEqual(price_origin({**row, "price": {"state": "unknown"}}), "unknown")
+        def score(amount):
+            row["price"]["amount"] = str(amount)
+            return _candidate_scores(row, intent, None, {"price_fit": 1})["price_fit"]
+        self.assertGreater(score(201), score(80))

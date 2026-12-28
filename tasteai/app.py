@@ -489,7 +489,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
             raise HTTPException(404, "Unknown demo dish")
         dishes, coverage = shortlist(dishes, request_data)
     has_food_intent = any((
-        catalog_filters, intent["south_indian"], intent["dish_terms"], intent["meal_type"],
+        catalog_filters, intent["preparation_restrictions"], intent["south_indian"], intent["dish_terms"], intent["meal_type"],
         intent["protein"], intent["exclude_proteins"], intent["spice_level"],
         intent["attribute_targets"], intent["vegetarian"], intent["non_vegetarian"], intent["budget_max"],
         intent["budget_target"], intent["avoid"], intent["affordable"],
@@ -517,6 +517,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
                 "restaurant": item["restaurant"]["name"],
                 "price_inr": Decimal(item["price"]["amount"]) if item["price"]["amount"] is not None else None,
                 "source_label": "approved menu evidence",
+                "price_source": item["price"]["origin"],
                 "score": item["ranking"]["score"],
                 "components": item["ranking"]["components"],
                 "why": item["why"],

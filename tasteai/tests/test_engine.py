@@ -232,8 +232,10 @@ class EngineTests(unittest.TestCase):
         cheap = dish("cheap", "Low price", price=100)
         expensive = dish("expensive", "Higher price", price=350)
         budget_conscious = profile()
+        budget_conscious.feature_provenance = {"price_sensitivity": "explicit"}
         budget_conscious.features["price_sensitivity"] = 10
         premium = profile()
+        premium.feature_provenance = {"price_sensitivity": "learned"}
         premium.features["price_sensitivity"] = 0
         budget_scores = {
             item["dish_id"]: item["components"]["price"]

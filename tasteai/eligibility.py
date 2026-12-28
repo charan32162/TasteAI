@@ -113,6 +113,12 @@ def required_supported(text, required):
     return True
 
 
+def title_supported(name, intent):
+    target = intent.get("target_dish") or ""
+    return not target.endswith(" 65") or bool(re.search(
+        rf"\b{re.escape(target.split()[0])}[ -]+65\b", name, re.I))
+
+
 def eligibility(dish, intent, *, vegetarian, vegan, blocked_terms, blocked_phrases, diagnostics):
     """Return a failure code or None. Demo eligibility is limited to supplied tags."""
     attrs = dish.attributes or {}
@@ -126,6 +132,8 @@ def eligibility(dish, intent, *, vegetarian, vegan, blocked_terms, blocked_phras
         return "cuisine"
     if intent.get("meal_type") and metadata and metadata.get("meal_type") != intent["meal_type"]:
         return "meal"
+    if not title_supported(dish.name, intent):
+        return "dish"
     terms = intent.get("dish_terms")
     if terms and not set(terms).intersection(re.findall(r"[a-z]+", dish.name.lower().replace("biriyani", "biryani"))):
         return "dish"
@@ -152,8 +160,16 @@ def eligibility(dish, intent, *, vegetarian, vegan, blocked_terms, blocked_phras
             return "ingredient_conflict"
         if not required_supported(listed, required):
             return "required_ingredient_unverified"
-    if intent.get("preparation_restrictions"):
-        if attrs.get("deep_fried") is not False or attrs.get("preparation_complete") is not True:
+    for method in intent.get("preparation_restrictions", ()):
+        if attrs.get("preparation_complete") is not True:
+            return "preparation_unverified"
+        if method == "no_deep_frying":
+            supported = attrs.get("deep_fried") is False
+        elif method == "no_frying":
+            supported = attrs.get("fried") is False and not attrs.get("deep_fried")
+        else:
+            supported = attrs.get(method) is True
+        if not supported:
             return "preparation_unverified"
     for feature, direction in intent.get("mandatory_attributes", {}).items():
         value = _numeric_attribute(dish, feature)

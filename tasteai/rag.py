@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from .ai_providers import EmbeddingProvider, GroundedAnswer, GroundedClaim, HashEmbeddingProvider, LLMProvider
 from .food_request import parse_intent
 from .budget import price_allowed
-from .eligibility import required_supported
+from .eligibility import required_supported, title_supported
 from .canonical_dishes import CanonicalDishError, resolve_canonical_dish
 from .menu_evidence import _approved_evidence_rows, _conflicting_prices, _freshness_reference, _is_stale
 from .models import (
@@ -321,6 +321,8 @@ def search_rag_context(
         if evidence.evidence_state not in {"verified", "supported"} or source.authorization_status != "approved":
             continue
         if _is_stale(document, source, utc_now()):
+            continue
+        if not title_supported(evidence.name, intent):
             continue
         if not required_supported(evidence.name, intent["required_ingredients"]):
             continue
