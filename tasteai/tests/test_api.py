@@ -126,12 +126,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(ask("Remember that I dislike mushrooms.")["memory_recorded"]["subject"], "mushrooms")
         self.assertEqual(self.client.post("/api/v1/food/search", headers=headers, json={
             "query": "chicken"}).json()["recommendations"], [])
-        ask("Forget my previous preference.")
+        with patch("tasteai.app.configured_llm_provider") as provider:
+            removed = ask("Forget my previous preference.")
+            provider.assert_not_called()
+        self.assertTrue({"grounded_menu_evidence", "query_understanding", "observability", "agent"} <= removed.keys())
+        self.assertIn("Removed", removed["message"])
         self.assertEqual([row["subject"] for row in self.client.get(path, headers=headers).json()], ["chicken"])
         self.client.delete("/api/v1/agent/history", headers=headers)
         self.assertEqual(self.client.get(path, headers=headers).json(), [])
         self.assertTrue(self.client.post("/api/v1/food/search", headers=headers, json={
             "query": "chicken"}).json()["recommendations"])
+
+    def test_repeated_rating_reports_only_real_profile_changes(self):
+        headers = self.register()
+        path = "/api/v1/food/feedback"
+        item = {"dish_id": "dish-0003", "action": "like"}
+        first = self.client.post(path, headers=headers, json=item).json()
+        second = self.client.post(path, headers=headers, json=item).json()
+        self.assertTrue(first["profile_updated"])
+        self.assertFalse(second["profile_updated"])
+        self.assertNotEqual(first["event_id"], second["event_id"])
+        self.client.delete(f"/api/v1/food/history/{second['event_id']}", headers=headers)
+        user = self.client.get("/api/v1/users/me/taste-profile", headers=headers).json()
+        self.assertEqual(user["feature_provenance"]["spice"], "inferred")
 
     def test_invalid_feedback_is_atomic(self):
         h = self.register()

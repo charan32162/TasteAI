@@ -46,6 +46,32 @@ def run():
         expect(page.locator("#memories-list")).to_contain_text("paneer")
         page.click("[data-delete-memory]")
         expect(page.locator("#memories-list")).to_contain_text("No food memories")
+        with page.expect_response("**/users/me/taste-profile") as resumed:
+            page.check("#learning-enabled")
+        assert resumed.value.json()["learning_enabled"] is True
+        page.click("#setup-open")
+        page.select_option("#setup-diet", "vegetarian")
+        with page.expect_response("**/food/search") as search:
+            page.click("#setup-save")
+        matches = search.value.json()["recommendations"]
+        assert matches and all(dish["vegetarian"] for dish in matches)
+        page.once("dialog", lambda dialog: dialog.accept("5"))
+        with page.expect_response("**/food/feedback") as rated:
+            page.click("#best-result [data-action=tried]")
+        event = rated.value.json()["event_id"]
+        page.click("[data-view=history]")
+        expect(page.locator("#history-list")).to_contain_text("rated 5/5")
+        page.once("dialog", lambda dialog: dialog.accept("2"))
+        with page.expect_response(f"**/food/history/{event}") as corrected:
+            page.click(f"[data-edit-rating='{event}']")
+        assert corrected.value.json()["rating"] == 2
+        expect(page.locator("#history-list")).to_contain_text("rated 2/5")
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_response(f"**/food/history/{event}") as removed:
+            page.click(f"[data-forget-event='{event}']")
+        assert removed.value.status == 204
+        expect(page.locator("[data-edit-rating]")).to_have_count(0)
+        print("Vegetarian setup, rating correction and feedback removal passed")
         page.click("#setup-open")
         page.click("#account-security > summary")
         page.fill("#password-old", password)

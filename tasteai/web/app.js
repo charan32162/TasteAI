@@ -987,7 +987,7 @@ $("#restart").addEventListener("click", () => {
   $("#search-input").focus();
 });
 
-$("#refine").addEventListener("submit", event => {
+$("#refine").addEventListener("submit", async event => {
   event.preventDefault();
   let follow = $("#refinement").value.trim();
   const best = state.recommendations[0];
@@ -1004,6 +1004,15 @@ $("#refine").addEventListener("submit", event => {
     follow += ", under ₹" + best.price_inr;
   }
   if (/^forget my previous preference[.!]?$/i.test(follow)) {
+    if (signedIn()) {
+      if (!confirm("Remove your most recent conversation preference and clear the current search?")) return;
+      try {
+        const result = await api("/api/v1/agent/chat", {
+          method: "POST", body: JSON.stringify({query: follow})
+        });
+        toast(result.message);
+      } catch (error) { toast(error.message); return; }
+    }
     state.similar = null;
     $("#search-input").value = "";
     return discover("");

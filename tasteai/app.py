@@ -40,7 +40,7 @@ from .engine import (
     taste_transfer_comparison,
 )
 from .evidence_discovery import search_menu_evidence
-from .feedback import apply_settings, lock_profile, replay, snapshot
+from .feedback import BASE_FIELDS, apply_settings, lock_profile, replay, snapshot
 from .food_request import scope_of
 from .engine import active_memories, is_exclusion
 from .agent import AgentState, MAX_AGENT_STEPS, MAX_AGENT_TOOL_CALLS, ToolRegistry, ToolResultOutput, ToolSpec, ToolQueryInput, run_bounded_food_flow
@@ -1599,6 +1599,7 @@ def food_feedback(body: FoodFeedbackRequest, db: Session = Depends(get_db), user
         return {"recorded": True, "event_id": existing.id, "action": body.action,
                 "dish_id": body.dish_id, "evidence_id": body.evidence_id,
                 "profile_updated": False, "learned_feature": None, "learning": "already_recorded"}
+    previous_profile = {key: getattr(profile, key) for key in BASE_FIELDS}
     enabled = profile.learning_enabled and kind != "save"
     event = FoodEvent(
         user_id=user.id, dish_id=body.dish_id, evidence_id=body.evidence_id, kind=kind,
@@ -1609,6 +1610,7 @@ def food_feedback(body: FoodFeedbackRequest, db: Session = Depends(get_db), user
     try:
         db.flush()
         learned_feature = replay(db, profile, event.id) if enabled else None
+        profile_updated = any(getattr(profile, key) != value for key, value in previous_profile.items())
         event_id = event.id
         db.commit()
     except IntegrityError as exc:
@@ -1617,7 +1619,7 @@ def food_feedback(body: FoodFeedbackRequest, db: Session = Depends(get_db), user
     return {
         "recorded": True, "event_id": event_id, "action": body.action,
         "dish_id": body.dish_id, "evidence_id": body.evidence_id,
-        "profile_updated": bool(learned_feature or (enabled and dish and rating and rating != 3)),
+        "profile_updated": profile_updated,
         "learned_feature": learned_feature,
         "learning": ("bounded_one_point_adjustment" if learned_feature else
                      "paused" if not profile.learning_enabled else "interaction_recorded"),
@@ -1769,6 +1771,7 @@ def agent_chat(
     user: User | None = Depends(optional_current_user),
 ):
     memory_result = None
+    forget_message = None
     normalized = body.query.casefold().strip().rstrip(".!?")
     if user and normalized == "forget my previous preference":
         previous = db.scalar(select(FoodMemory).where(
@@ -1777,10 +1780,8 @@ def agent_chat(
         if previous:
             db.delete(previous)
             db.commit()
-        result = search_results(db, user, FoodSearchRequest())
-        result.update(memory_recorded=None, message="Removed the latest conversation preference."
-                      if previous else "No conversation preference was stored.")
-        return result
+        forget_message = ("Removed the latest conversation preference."
+                          if previous else "No conversation preference was stored.")
     scope = scope_of(body.query)
     if user and scope == "today":
         parsed = parse_intent(body.query)
@@ -1807,12 +1808,12 @@ def agent_chat(
     client_id = request.client.host if request.client else "unknown"
 
     def understand(query: str) -> dict:
-        deterministic_intent = parse_intent(query, body.budget_max)
+        deterministic_intent = parse_intent("" if forget_message else query, body.budget_max)
         hints = None
         provider_error = None
         llm = None
         try:
-            llm = configured_llm_provider()
+            llm = None if forget_message else configured_llm_provider()
             if llm is not None and rag_query_rate_limit.check(client_id):
                 hints = llm.generate_structured(
                     prompt_id="query_intent_v1",
@@ -1833,7 +1834,7 @@ def agent_chat(
         }
 
     def retrieve(query: str) -> list[dict]:
-        if body.pantry or body.meal or body.cuisine or body.similar_to:
+        if forget_message or body.pantry or body.meal or body.cuisine or body.similar_to:
             return []
         if user and _requires_ingredient_evidence(db, user):
             return []
@@ -1865,7 +1866,8 @@ def agent_chat(
             "budget_max": body.budget_max,
             "hard_constraints_from_deterministic_parser": state.intent["deterministic"].get("hard_constraints", []),
         }
-        return search_results(db, user, body)
+        request_body = body.model_copy(update={"query": ""}) if forget_message else body
+        return search_results(db, user, request_body)
 
     def explain(state: AgentState) -> dict:
         from .rag import RetrievedEvidence
@@ -1904,7 +1906,7 @@ def agent_chat(
         "agent_run_id": state.trace_id,
         "tool_call_ids": [item["tool_call_id"] for item in state.final_response.get("tool_audit", [])],
     }
-    result["message"] = (
+    result["message"] = forget_message or (
         f"I noted that preference and ranked {len(result['recommendations'])} demo options."
         if memory_result else f"I parsed your request and ranked {len(result['recommendations'])} demo options."
     )
