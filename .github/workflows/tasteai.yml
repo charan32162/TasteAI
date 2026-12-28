@@ -183,3 +183,23 @@ jobs:
         run: docker compose config --quiet
       - name: Build TasteAI container
         run: docker build -f Dockerfile.tasteai -t tasteai:ci .
+      - name: Smoke-test container startup with an isolated demo database
+        run: |
+          container=$(docker run --rm --detach --network none \
+            --env TASTEAI_SECRET_KEY --env TASTEAI_AUTO_CREATE_SCHEMA=true \
+            --env TASTEAI_RESTAURANT_PROVIDER=demo tasteai:ci)
+          trap 'docker stop "$container" >/dev/null' EXIT
+          for attempt in {1..60}; do
+            if docker exec "$container" python -c '
+          import json
+          from urllib.request import urlopen
+          with urlopen("http://127.0.0.1:8000/api/v1/ready", timeout=2) as response:
+              assert json.load(response)["status"] == "ready"
+          ' 2>/dev/null; then
+              echo "Demo database and API are ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$container"
+          exit 1
