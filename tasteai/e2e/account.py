@@ -43,22 +43,28 @@ def run():
         with page.expect_response("**/users/me/taste-profile") as update:
             page.uncheck("#learning-enabled")
         assert update.value.json()["learning_enabled"] is False
-        page.fill("#memory-input", "Never recommend paneer")
-        page.click("#memory-form button")
-        expect(page.locator("#memories-list")).to_contain_text("paneer")
-        page.click("[data-delete-memory]")
-        expect(page.locator("#memories-list")).to_contain_text("No food memories")
-        for phrase in ("Avoid paneer", "Avoid paneer today"):
+        def remember(phrase, expected):
             page.fill("#memory-input", phrase)
             with page.expect_response(lambda r: r.url.endswith("/food-memory") and r.request.method == "POST") as stored:
                 page.click("#memory-form button")
-            assert stored.value.request.post_data_json["time_zone"] == browser_zone
-            expect(page.locator("#memories-list")).to_contain_text("explicit")
+            response = stored.value
+            assert response.request.post_data_json["time_zone"] == browser_zone
+            assert response.status == 201, (browser_zone, response.status)
+            assert response.json()["permanence"] == expected
+
+        remember("Never recommend paneer", "explicit")
+        expect(page.locator("#memories-list")).to_contain_text("paneer")
+        page.click("[data-delete-memory]")
+        expect(page.locator("#memories-list")).to_contain_text("No food memories")
+        remember("Avoid paneer", "explicit")
+        expect(page.locator("#memories-list")).to_contain_text("explicit")
+        remember("Avoid paneer today", "temporary")
+        expect(page.locator("#memories-list")).to_contain_text("explicit")
         expect(page.locator("#memories-list")).to_contain_text("temporary")
         page.locator(".memory-row").filter(has_text="temporary").locator("[data-delete-memory]").click()
         expect(page.locator(".memory-row")).to_have_count(1)
         expect(page.locator("#memories-list")).to_contain_text("explicit")
-        print("Permanent and temporary memory scopes passed")
+        print("Permanent and temporary memory scopes passed", browser_zone)
         with page.expect_response("**/users/me/taste-profile") as resumed:
             page.check("#learning-enabled")
         assert resumed.value.json()["learning_enabled"] is True
