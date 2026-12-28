@@ -94,6 +94,10 @@ class RequestTests(unittest.TestCase):
         unknown = rank_dishes([dish()], user, [], [], parse_intent(""))[0]
         self.assertIsNone(unknown["components"]["price"])
         intent = parse_intent("around 200, under 250")
+        self.assertEqual(intent["budget_target"], 200)
+        self.assertIsNone(parse_intent("around 200, under 200")["budget_target"])
+        self.assertEqual(parse_intent("around 200", 200)["budget_target"], 200)
+        self.assertIsNone(parse_intent("around 85, between 100 and 250")["budget_target"])
         rows = rank_dishes([dish("cheap", price=80), dish("near", price=201)], user, [], [], intent)
         self.assertEqual(rows[0]["dish_id"], "near")
         row = {"price": {"state": "known", "amount": "80", "currency": "INR"},

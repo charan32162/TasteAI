@@ -107,8 +107,11 @@ def parse_bounds(text, ceiling=None):
             raise ValueError
         if re.search(r"₹|\binr\b|\b(?:between|from)\s*\d|\d\s*(?:lakh|crore)\b", clean):
             raise ValueError
-        return Budget(clean, low, high, targets[-1] if targets and high is None else None,
-                      inclusive=inclusive, scope=scope)
+        target = targets[-1] if targets else None
+        if target is not None and (target < (low or 0) or
+                                   high is not None and (target > high or target == high and not inclusive)):
+            target = None
+        return Budget(clean, low, high, target, inclusive=inclusive, scope=scope)
     except ValueError:
         return Budget(text, maximum=ceiling, invalid=True, scope=scope)
 

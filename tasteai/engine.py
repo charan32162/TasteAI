@@ -222,7 +222,7 @@ def _intent_explanations(dish: Dish, intent: dict[str, Any]) -> list[str]:
         if dish.price_inr is not None:
             bound = "inclusive" if intent.get("budget_max_inclusive", True) else "strict upper bound"
             explanations.append(f"Listed at ₹{dish.price_inr}, within your ₹{intent['budget_max']} budget ({bound}, demo price).")
-    elif intent.get("budget_target") is not None:
+    if intent.get("budget_target") is not None:
         if dish.price_inr is not None:
             explanations.append(f"Listed at ₹{dish.price_inr}; your soft price target was around ₹{intent['budget_target']}.")
     missing = [name for name in intent.get("attribute_targets", {}) if _numeric_attribute(dish, name) is None]
@@ -324,7 +324,8 @@ def rank_dishes(
             if target_price is None and intent.get("affordable"):
                 target_price = cheapest
             price_origin = (profile.feature_provenance or {}).get("price_sensitivity")
-            if target_price is None and price_origin in {"explicit", "learned", "legacy", "inferred"}:
+            if (target_price is None and "price_sensitivity" in profile.features
+                    and price_origin in {"explicit", "learned", "legacy", "inferred"}):
                 target_price = 350 - 25 * profile.features["price_sensitivity"]
             price_score = (max(0.0, 100.0 - abs(price - target_price) * 0.35)
                            if target_price is not None else None)
