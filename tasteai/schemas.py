@@ -61,7 +61,7 @@ class TasteProfileUpdate(BaseModel):
 
 class FoodSearchRequest(BaseModel):
     query: str = Field(default="", max_length=500)
-    budget_max: int | None = Field(default=None, ge=1, le=100000)
+    budget_max: int | None = Field(default=None, ge=1, le=100000, strict=True)
     exploration: float = Field(default=0.3, ge=0, le=1)
     limit: int = Field(default=10, ge=1, le=50)
     mode: str = Field(default="auto", max_length=20)

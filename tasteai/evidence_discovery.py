@@ -11,7 +11,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .budget import parse_budget
+from .budget import parse_budget, price_allowed
+from .eligibility import dietary_conflict, required_supported
 from .engine import NON_VEG, parse_intent
 from .menu_evidence import normalize_dish_name, restaurants_with_dish_evidence
 from .models import CanonicalDish, DishAlias, TasteProfile
@@ -124,7 +125,7 @@ def search_menu_evidence(
         if mode not in {"usual", "different", "surprise"}:
             raise ValueError("Evidence recommendation mode is invalid.")
         intent["recommendation_mode"] = mode
-    dish_query = extract_requested_dish(query, intent)
+    dish_query = extract_requested_dish(intent["target_text"], intent)
     policy = evidence_stale_policy()
     weights = evidence_ranking_weights()
     excluded: dict[str, int] = {}
@@ -255,7 +256,7 @@ def search_menu_evidence(
             if candidate["freshness"]["state"] == "stale":
                 exclude("stale_price")
                 continue
-            price_status = _within_budget(candidate["price"], intent["budget_max"])
+            price_status = _within_budget(candidate["price"], intent)
             if intent.get("budget_min"):
                 floor = candidate["price"]["amount"] or candidate["price"]["minimum"]
                 if floor is None or Decimal(floor) < intent["budget_min"]:
@@ -553,6 +554,15 @@ def _hard_constraint_failure(
     intent: dict[str, Any],
     profile_dietary: set[str],
 ) -> str | None:
+    if intent["preparation_restrictions"] or intent["mandatory_attributes"]:
+        return "preparation_unverified"
+    text = _evidence_text(candidate)
+    vegan = intent["vegan"] or bool(profile_dietary & {"vegan", "plant-based"})
+    vegetarian = vegan or intent["vegetarian"] or "vegetarian" in profile_dietary
+    if dietary_conflict(text, vegetarian, vegan):
+        return "dietary_conflict"
+    if not required_supported(candidate["dish"]["name"], intent["required_ingredients"]):
+        return "required_ingredient_unverified"
     if intent.get("non_vegetarian"):
         label = (candidate["dish"]["food_type"] or "").casefold().strip().replace("-", " ")
         if label not in {"non veg", "non vegetarian", "nonveg"} or _explicitly_vegetarian(candidate):
@@ -702,7 +712,7 @@ def _contains_term(text: str, term: str) -> bool:
     )
 
 
-def _within_budget(price: dict[str, Any], budget: int) -> str:
+def _within_budget(price: dict[str, Any], intent: dict) -> str:
     if price["state"] != "known":
         return "price_unknown"
     if price["currency"] != "INR":
@@ -710,7 +720,8 @@ def _within_budget(price: dict[str, Any], budget: int) -> str:
     ceiling_text = price["amount"] or price["maximum"]
     if ceiling_text is None:
         return "price_range_unknown"
-    return "eligible" if Decimal(ceiling_text) <= Decimal(budget) else "price_over_budget"
+    return "eligible" if price_allowed(intent, price["amount"] or price["minimum"] or ceiling_text,
+                                       high=ceiling_text) else "price_over_budget"
 
 
 def _candidate_scores(

@@ -22,7 +22,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .ai_providers import EmbeddingProvider, GroundedAnswer, GroundedClaim, HashEmbeddingProvider, LLMProvider
-from .engine import parse_intent
+from .food_request import parse_intent
+from .budget import price_allowed
+from .eligibility import required_supported
 from .canonical_dishes import CanonicalDishError, resolve_canonical_dish
 from .menu_evidence import _approved_evidence_rows, _conflicting_prices, _freshness_reference, _is_stale
 from .models import (
@@ -289,7 +291,7 @@ def search_rag_context(
     intent = parse_intent(query)
     # Indexed chunks have no complete ingredient or dietary attestation.
     if any(intent[key] for key in ("unsupported_constraints", "contradictions", "vegetarian", "non_vegetarian",
-                                    "avoid", "exclude_proteins")):
+                                    "avoid", "exclude_proteins", "preparation_restrictions", "mandatory_attributes")):
         return []
     if intent["budget_max"] is not None:
         parsed = Decimal(intent["budget_max"])
@@ -320,12 +322,14 @@ def search_rag_context(
             continue
         if _is_stale(document, source, utc_now()):
             continue
+        if not required_supported(evidence.name, intent["required_ingredients"]):
+            continue
         if budget_max is not None and (
             evidence.price_state != "known"
             or evidence.price_amount is None
             or evidence.price_currency != "INR"
             or Decimal(evidence.price_amount) > budget_max
-            or Decimal(evidence.price_amount) < (intent["budget_min"] or 0)
+            or not price_allowed(intent, evidence.price_amount)
         ):
             continue
         conflict_key = (source.restaurant_identity_id, evidence.normalized_name, evidence.normalized_variant)

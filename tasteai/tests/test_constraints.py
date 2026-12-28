@@ -81,8 +81,9 @@ class ConstraintTests(unittest.TestCase):
                 self.assertEqual(parse_intent(form)["budget_max"], 1000)
         for query, amount in [("below 2k", 2000), ("under ₹1.5k", 1500),
                               ("₹1,00,000", 100000), ("₹10,000", 10000),
-                              ("less than ₹300", 299), ("within my budget of ₹250", 250)]:
+                              ("less than ₹300", 300), ("within my budget of ₹250", 250)]:
             self.assertEqual(parse_intent(query)["budget_max"], amount)
+        self.assertFalse(parse_intent("less than ₹300")["budget_max_inclusive"])
         self.assertEqual(parse_intent("around ₹1,200")["budget_target"], 1200)
 
     def test_bad_prices_and_conflicting_ranges_abstain(self):

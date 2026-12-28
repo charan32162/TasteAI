@@ -444,6 +444,9 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
     intent = parse_intent(request_data.query, request_data.budget_max)
     if request_data.mode != "auto":
         intent["recommendation_mode"] = request_data.mode
+    intent["cuisine"] = request_data.cuisine or intent["cuisine"]
+    intent["meal_type"] = request_data.meal or intent["meal_type"]
+    intent["reference_id"] = request_data.similar_to
     dishes = catalog_rows(db)
     events = list(
         db.scalars(
@@ -507,7 +510,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
                 "name": item["dish"]["name"],
                 "description": item["dish"]["description"],
                 "restaurant": item["restaurant"]["name"],
-                "price_inr": int(Decimal(item["price"]["amount"])) if item["price"]["amount"] is not None else None,
+                "price_inr": Decimal(item["price"]["amount"]) if item["price"]["amount"] is not None else None,
                 "source_label": "approved menu evidence",
                 "score": item["ranking"]["score"],
                 "components": item["ranking"]["components"],
@@ -557,6 +560,7 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
                 else "none_for_location_only_request"
             ),
         },
+        "exclusion_reasons": diagnostics.get("excluded", {}),
         "ranking_weights": ranking_weights(),
         "intent_weights": intent_weights(),
         "personalization": {
@@ -574,7 +578,9 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
         },
         "guest_mode": user is None,
         "clarification": (
-            "Enter a valid budget in whole rupees from ₹1 to ₹1,00,000. Check the range and maximum."
+            "Enter a per-person or per-dish limit. Group totals cannot be checked against individual prices."
+            if "group budget" in intent["unsupported_constraints"]
+            else "Enter a valid budget in whole rupees from ₹1 to ₹1,00,000. Check the range and maximum."
             if "budget" in intent["contradictions"]
             else "The demo catalog can't verify this dietary requirement; no dishes were recommended."
             if intent["unsupported_constraints"] or (

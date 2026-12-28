@@ -77,8 +77,7 @@ def named_candidates(dishes, intent):
     from .evidence_discovery import extract_requested_dish
     from .rag import _terms
 
-    from .budget import parse_budget
-    cleaned, *_ = parse_budget(intent["query"].lower())
+    cleaned = intent["target_text"]
     first = cleaned.split(",", 1)[0]
     if re.search(r"\b(?:lekunda|vaddu)\b", first, re.I):
         return dishes, False
