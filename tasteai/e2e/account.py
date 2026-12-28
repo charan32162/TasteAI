@@ -36,6 +36,16 @@ def run():
         page.click("[data-view=saved]")
         page.click("[data-unsave]")
         expect(page.locator("#saved-list")).to_contain_text("Nothing saved")
+        page.click("[data-view=taste]")
+        expect(page.locator("#value-spice")).to_have_text("Unknown")
+        with page.expect_response("**/users/me/taste-profile") as update:
+            page.uncheck("#learning-enabled")
+        assert update.value.json()["learning_enabled"] is False
+        page.fill("#memory-input", "Never recommend paneer")
+        page.click("#memory-form button")
+        expect(page.locator("#memories-list")).to_contain_text("paneer")
+        page.click("[data-delete-memory]")
+        expect(page.locator("#memories-list")).to_contain_text("No food memories")
         page.click("#setup-open")
         page.click("#account-security > summary")
         page.fill("#password-old", password)

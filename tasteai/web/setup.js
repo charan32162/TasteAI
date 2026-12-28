@@ -190,10 +190,10 @@
       counts.append(metric);
     }
     const learned = Object.entries(profile.feature_provenance)
-      .filter(([, source]) => source === "inferred")
+      .filter(([, source]) => ["learned", "inferred"].includes(source))
       .map(([key]) => (FEATURE_LABELS[key] || key) + " " + profile.features[key] + "/10");
     $("#setup-learned").textContent = "Counts reflect your latest " + events.length + " actions. " +
-      (learned.length ? "Learned scores • " + learned.join(", ") : "No learned scores yet. Rate dishes to personalize your matches.");
+      (learned.length ? "Learned scores • " + learned.join(", ") : "No learned scores yet.");
     $("#setup-likes").textContent = profile.liked_ingredients.length
       ? "Favorite ingredients • " + profile.liked_ingredients.join(", ") : "Add favorite ingredients in Taste DNA.";
   }
@@ -219,7 +219,7 @@
       $("#setup-avoid").value = profile.disliked_ingredients.join(", ");
       spice.value = profile.features.spice ?? FEATURE_DEFAULTS.spice;
       spice.dataset.edited = "false";
-      $("#setup-score").textContent = spice.value + "/10";
+      $("#setup-score").textContent = knownLevel(profile, "spice") === "Unknown" ? "Unknown" : spice.value + "/10";
       $("#setup-source").textContent = featureProvenanceLabel(profile.feature_provenance.spice);
       allergy.checked = profile.dietary_restrictions.includes(allergyFlag);
       otherRestrictions = profile.dietary_restrictions.filter(item => item !== allergyFlag);

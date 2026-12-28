@@ -19,7 +19,7 @@
           <button class="nav-link active" data-view="discover"><span>⌕</span> Discover</button>
           <button class="nav-link hidden" data-auth-only data-view="taste"><span>◉</span> Taste DNA</button>
           <button class="nav-link hidden" data-auth-only data-view="group"><span>◎</span> Group table</button>
-          <button class="nav-link hidden" data-auth-only data-view="transfer"><span>↗</span> Taste transfer</button>
+          <button class="nav-link hidden" data-auth-only data-view="transfer"><span>↗</span> Friend Taste Match</button>
           <button class="nav-link hidden" data-auth-only data-view="reviews"><span>≋</span> Review evidence</button>
           <button class="nav-link hidden" data-auth-only data-view="saved"><span>♡</span> Saved foods</button>
           <button class="nav-link hidden" data-auth-only data-view="history"><span>↺</span> Food history</button>
@@ -102,7 +102,7 @@
               <div id="compare-grid"></div>
               <p class="form-note">Demo data only. Ingredients may be incomplete. Allergy and cross-contact information is unknown.</p>
             </dialog>
-            <p class="source-note">Sample dishes and kitchens are fictional demo content—not real restaurant or review data. Match scores are transparent estimates, not promises.</p>
+            <p class="source-note">The demo uses fictional dishes, kitchens and prices. Ingredient tags cannot establish allergy safety.</p>
           </div>
           <details class="tools"><summary>How matches work · Restaurant and menu evidence</summary>
           <section class="ai-pipeline-panel" aria-labelledby="pipeline-heading">
@@ -137,6 +137,8 @@
 
         <section class="view-panel" id="view-taste">
           <div class="page-heading"><span class="eyebrow">YOUR FOOD TWIN</span><h1>A taste of <em>you.</em></h1><p>Your profile learns as you eat. Tune any of these whenever your mood changes.</p></div>
+          <label class="consent-row"><input id="learning-enabled" type="checkbox" /> Learn from new feedback</label>
+          <p class="form-note">Pausing keeps your current preferences. New activity stays in history without influencing recommendations.</p>
           <form id="taste-form" class="taste-form"></form>
           <div class="preference-columns"><label>CUISINES YOU ENJOY<input id="cuisines-input" placeholder="Indian, Thai, Japanese" /></label><label>INGREDIENTS YOU LOVE<input id="liked-input" placeholder="chickpeas, ginger, smoky flavours" /></label><label>INGREDIENTS TO AVOID<input id="disliked-input" placeholder="Use for strong dislikes" /></label><label>DIETARY RESTRICTIONS<input id="diet-input" placeholder="vegetarian, no peanuts" /></label></div>
           <button class="button-primary" id="save-taste" type="button">Save my taste</button><button class="button-secondary" id="reset-taste">Reset my taste</button><p class="inline-message" id="taste-message"></p>
@@ -147,7 +149,7 @@
           <div class="page-heading"><span class="eyebrow">YOUR LITTLE COLLECTION</span><h1>Saved for <em>later.</em></h1><p>Saved dishes may no longer match your current restrictions.</p></div><div class="results-grid" id="saved-list"></div>
         </section>
         <section class="view-panel" id="view-history">
-          <div class="page-heading"><span class="eyebrow">EVERY BITE TEACHES US</span><h1>Your food <em>story.</em></h1><p>Meals and feedback that help your Taste Twin get to know you.</p></div><div class="history-list" id="history-list"></div>
+          <div class="page-heading"><span class="eyebrow">YOUR ACTIVITY</span><h1>Your food <em>story.</em></h1><p>Review your meals, bookmarks and feedback.</p></div><button type="button" id="clear-activity" class="button-secondary">Clear meal and feedback history</button><div class="history-list" id="history-list"></div>
         </section>
         <section class="view-panel" id="view-group">
           <div class="page-heading"><span class="eyebrow">A TABLE FOR EVERYONE</span><h1>Find your group's <em>middle ground.</em></h1><p>Tell us what each person wants. A venue appears only when every attendee has an eligible dish on its fictional demo menu.</p></div>
@@ -165,13 +167,13 @@
             <label>FICTIONAL DEMO DISH<select id="transfer-dish" required><option value="">Loading demo menu…</option></select></label>
             <label>YOUR FRIEND'S RATING<input id="transfer-rating" type="number" min="1" max="5" value="5" required /></label>
             <fieldset class="transfer-features"><legend>FRIEND-SHARED TASTE LEVELS (0–10)</legend>
-              <label>Spice<input data-friend-feature="spice" type="number" min="0" max="10" value="5" /></label>
-              <label>Sweetness<input data-friend-feature="sweet" type="number" min="0" max="10" value="5" /></label>
-              <label>Crunch<input data-friend-feature="crunch" type="number" min="0" max="10" value="5" /></label>
-              <label>Smokiness<input data-friend-feature="smokiness" type="number" min="0" max="10" value="5" /></label>
+              <label>Spice<input data-friend-feature="spice" type="number" min="0" max="10" placeholder="Unknown" /></label>
+              <label>Sweetness<input data-friend-feature="sweet" type="number" min="0" max="10" placeholder="Unknown" /></label>
+              <label>Crunch<input data-friend-feature="crunch" type="number" min="0" max="10" placeholder="Unknown" /></label>
+              <label>Smokiness<input data-friend-feature="smokiness" type="number" min="0" max="10" placeholder="Unknown" /></label>
             </fieldset>
             <label class="consent-row"><input id="transfer-consent" type="checkbox" required /> My friend agreed to share these taste features and rating with me.</label>
-            <p class="form-note">This estimate uses only the values you enter and your Taste DNA. It is not a calibrated prediction, and the friend-provided rating is not independently verified.</p>
+            <p class="form-note">Friend Taste Match compares only shared preferences. Leave unknown values blank. Your friend’s rating is self-reported.</p>
             <button class="button-primary">Compare our tastes</button>
           </form>
           <div class="transfer-result" id="transfer-result" aria-live="polite"></div>

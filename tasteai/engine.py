@@ -157,8 +157,6 @@ def _score_intent(dish: Dish, intent: dict[str, Any], profile: TasteProfile, wei
     }
     for feature, direction in intent.get("attribute_targets", {}).items():
         value = _numeric_attribute(dish, feature)
-        if feature == "crunch" and value is None:
-            value = _numeric_attribute(dish, "texture")
         if value is None:
             continue
         normalized = max(0.0, min(10.0, value))
@@ -195,12 +193,8 @@ def _intent_explanations(dish: Dish, intent: dict[str, Any]) -> list[str]:
         explanations.append(f"You asked for {level}-spice food; its demo spice score is {spice:g}/10.")
     if intent.get("crunchy"):
         crunch = _numeric_attribute(dish, "crunch")
-        attribute_label = "crunch"
-        if crunch is None:
-            crunch = _numeric_attribute(dish, "texture")
-            attribute_label = "texture"
         if crunch is not None:
-            explanations.append(f"You asked for crispy food; its demo {attribute_label} score is {crunch:g}/10.")
+            explanations.append(f"You asked for crispy food; its demo crunch score is {crunch:g}/10.")
     portion = _numeric_attribute(dish, "portion_size")
     if intent.get("filling") and portion is not None:
         explanations.append(f"You asked for something filling; its demo portion-size score is {portion:g}/10.")
@@ -226,10 +220,15 @@ def _intent_explanations(dish: Dish, intent: dict[str, Any]) -> list[str]:
         explanations.append("No listed animal-derived ingredient appears in this fictional demo dish.")
     if intent.get("budget_max") is not None:
         if dish.price_inr is not None:
-            explanations.append(f"Listed at ₹{dish.price_inr}, within your ₹{intent['budget_max']} budget.")
+            bound = "inclusive" if intent.get("budget_max_inclusive", True) else "strict upper bound"
+            explanations.append(f"Listed at ₹{dish.price_inr}, within your ₹{intent['budget_max']} budget ({bound}, demo price).")
     elif intent.get("budget_target") is not None:
         if dish.price_inr is not None:
             explanations.append(f"Listed at ₹{dish.price_inr}; your soft price target was around ₹{intent['budget_target']}.")
+    missing = [name for name in intent.get("attribute_targets", {}) if _numeric_attribute(dish, name) is None]
+    if missing:
+        labels = ", ".join(name.replace("_", " ") for name in missing)
+        explanations.append(f"No verified value for {labels}. These qualities did not contribute to the score.")
     adventure = _numeric_attribute(dish, "adventure")
     if intent.get("adventure_level") == "high" and adventure is not None:
         explanations.append(f"Its demo adventure score is {adventure:g}/10.")
@@ -332,8 +331,6 @@ def rank_dishes(
         novelty_score = 18.0 if dish.id in known else 100.0
         if mode == "usual":
             novelty_score = 100.0 if dish.id in known else 62.0
-            if dish_ratings:
-                history_score = max(history_score or 0.0, 70.0)
         elif mode in {"different", "surprise"}:
             novelty_score = 0.0 if dish.id in known else 100.0
             if dish.id in known:
@@ -392,7 +389,7 @@ def rank_dishes(
             ),
         )[:2]
         explanations.extend(
-            f"Your Taste DNA is close on {feature.replace('_', ' ')} "
+            f"Compared your {feature.replace('_', ' ')} level "
             f"({profile.features.get(feature, 5)}/10 vs demo {dish.attributes[feature]}/10; "
             f"{(profile.feature_provenance or {}).get(feature)} preference)."
             for feature in closest_features
@@ -552,7 +549,9 @@ def taste_transfer_comparison(
     friend_features: dict[str, int],
     friend_rating: int,
 ) -> dict[str, Any]:
-    shared = [feature for feature in FEATURES if feature in friend_features]
+    known = [f for f in FEATURES if f in profile.features and
+             (profile.feature_provenance or {}).get(f) in {"explicit", "inferred", "learned", "legacy"}]
+    shared = [feature for feature in known if feature in friend_features]
     if not shared:
         return {
             "dish_id": dish.id,
@@ -570,10 +569,10 @@ def taste_transfer_comparison(
     }
     similarity = round(100 - sum(differences.values()) * 10 / len(differences))
     dish_distances = [
-        abs(int(profile.features.get(feature, 5)) - int(dish.attributes.get(feature, 5)))
-        for feature in FEATURES
+        abs(profile.features[feature] - value) for feature in known
+        if (value := _numeric_attribute(dish, feature)) is not None
     ]
-    estimated_match = round(100 - sum(dish_distances) * 10 / len(dish_distances))
+    estimated_match = round(100 - sum(dish_distances) * 10 / len(dish_distances)) if dish_distances else None
     feature_details = [
         {
             "feature": feature,
@@ -588,7 +587,7 @@ def taste_transfer_comparison(
         "dish_name": dish.name,
         "friend_rating": friend_rating,
         "similarity_percent": max(0, min(100, similarity)),
-        "estimated_you_match_percent": max(0, min(100, estimated_match)),
+        "estimated_you_match_percent": estimated_match,
         "shared_features": [item for item in feature_details if item["difference"] <= 2],
         "different_features": [item for item in feature_details if item["difference"] > 2],
         "confidence_label": "heuristic estimate, not a calibrated prediction",

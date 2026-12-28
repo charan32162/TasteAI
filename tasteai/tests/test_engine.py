@@ -337,8 +337,21 @@ class EngineTests(unittest.TestCase):
         participants[1]["budget_max"] = 100
         self.assertTrue(group_recommendations([paneer, egg, vegan], participants, profile(), [])["no_compatible_options"])
 
+    def test_unknown_dish_and_profile_values_do_not_become_matches(self):
+        taste = profile()
+        item = dish(attributes={"texture": 8})
+        result = taste_transfer_comparison(item, taste, {"crunch": 5}, 4)
+        self.assertIsNone(result["similarity_percent"])
+        taste.feature_provenance = {"crunch": "explicit"}
+        self.assertIsNone(taste_transfer_comparison(item, taste, {"crunch": 5}, 4)["estimated_you_match_percent"])
+        row = rank_dishes([item], taste, [], [], parse_intent("crispy"))[0]
+        self.assertIsNone(row["components"]["intent"])
+        self.assertIsNone(row["components"]["taste"])
+        self.assertIn("No verified value for crunch", " ".join(row["why"]))
+
     def test_taste_transfer_compares_only_features_shared_by_both_people(self):
         taste = profile()
+        taste.feature_provenance = {"spice": "explicit", "crunch": "explicit"}
         result = taste_transfer_comparison(
             dish(attributes={"spice": 8}),
             taste,

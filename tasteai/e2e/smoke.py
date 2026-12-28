@@ -31,7 +31,7 @@ def run():
                 with page.expect_response("**/food/search") as response:
                     page.press("#refinement", "Enter")
                 results = response.value.json()["recommendations"]
-                assert results and all(row["price_inr"] <= 250 and row["vegetarian"] for row in results)
+                assert results and all(row["price_inr"] < 250 and row["vegetarian"] for row in results)
                 assert all(row["attributes"]["dataset_metadata"]["meal_type"] == "main_course" for row in results)
             assert all("paneer" not in str(row["ingredients"]).lower() for row in results)
             page.click("#why-best")
@@ -41,7 +41,7 @@ def run():
             expect(page.locator("#assistant-answer")).to_contain_text("could not be verified")
             page.fill("#search-input", "vegetarian dinner under ₹1,000")
             page.press("#search-input", "Enter")
-            expect(page.locator("#limits")).to_contain_text("Up to ₹1000")
+            expect(page.locator("#limits")).to_contain_text("Under ₹1000")
             page.fill("#refinement", "same budget but non veg")
             with page.expect_response("**/food/search") as switched:
                 page.press("#refinement", "Enter")
