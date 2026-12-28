@@ -55,7 +55,7 @@ def intent_weights() -> dict[str, float]:
 
 def active_memories(memories: list[FoodMemory]) -> list[FoodMemory]:
     now = datetime.now(timezone.utc)
-    return [memory for memory in memories if memory.expires_at is None or (memory.expires_at if memory.expires_at.tzinfo else memory.expires_at.replace(tzinfo=timezone.utc)) > now]
+    return [m for m in memories if m.expiry_utc is None or m.expiry_utc > now]
 
 
 def is_exclusion(memory):

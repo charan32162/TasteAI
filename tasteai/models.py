@@ -444,3 +444,12 @@ class FoodMemory(Base):
     permanence: Mapped[str] = mapped_column(String(20), nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    @property
+    def expiry_utc(self) -> datetime | None:
+        # SQLite reloads our UTC timestamp without tzinfo. PostgreSQL keeps an offset.
+        if self.expires_at is None:
+            return None
+        if self.expires_at.tzinfo is None:
+            return self.expires_at.replace(tzinfo=timezone.utc)
+        return self.expires_at.astimezone(timezone.utc)

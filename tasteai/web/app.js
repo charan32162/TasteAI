@@ -114,6 +114,10 @@ function activeBudget() {
   return Number.isInteger(value) && value > 0 ? value : null;
 }
 
+function localTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 function requestBody(query = $("#search-input").value) {
   return {
     query,
@@ -876,7 +880,7 @@ $("#memory-form").addEventListener("submit", async (event) => {
   try {
     await api("/api/v1/food-memory", {
       method: "POST",
-      body: JSON.stringify({ text: $("#memory-input").value, permanence: "explicit" })
+      body: JSON.stringify({ text: $("#memory-input").value, permanence: "explicit", time_zone: localTimeZone() })
     });
     $("#memory-input").value = "";
     await loadMemories();
@@ -1090,7 +1094,7 @@ $("#ask-assistant").addEventListener("click", async event => {
   output.textContent = "Checking approved menu evidence…";
   try {
     const data = await api("/api/v1/agent/chat", {
-      method: "POST", body: JSON.stringify(requestBody(state.lastQuery))
+      method: "POST", body: JSON.stringify({...requestBody(state.lastQuery), time_zone: localTimeZone()})
     });
     if (version !== state.searchVersion) return;
     const evidence = data.grounded_menu_evidence;

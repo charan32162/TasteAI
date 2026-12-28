@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from collections import OrderedDict, deque
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from alembic import command
 from alembic.config import Config
@@ -406,19 +407,36 @@ def save_memory(
     permanence: str,
     expires_at: datetime | None,
 ) -> FoodMemory:
-    memory = db.scalar(select(FoodMemory).where(
-        FoodMemory.user_id == user_id,
-        FoodMemory.kind == kind,
-        FoodMemory.subject == subject,
-        FoodMemory.detail == detail,
-    ))
-    if memory is None:
-        memory = FoodMemory(user_id=user_id, kind=kind, subject=subject, detail=detail, permanence=permanence, expires_at=expires_at)
-        db.add(memory)
-    else:
-        memory.permanence = permanence
-        memory.expires_at = expires_at
-    return memory
+    # A day-scoped instruction and a durable preference must be independently
+    # removable. The existing unique key includes detail, so give the former
+    # an explicit duration in its description and recognize old unscoped rows.
+    today = detail if detail.endswith(" today.") else f"{detail.rstrip('.')} (today)."
+    rows = db.scalars(select(FoodMemory).where(
+        FoodMemory.user_id == user_id, FoodMemory.kind == kind,
+        FoodMemory.subject == subject, FoodMemory.detail.in_([detail, today]),
+    ).with_for_update())
+    by_detail = {row.detail: row for row in rows}
+    existing = by_detail.get(detail)
+    if permanence == "temporary":
+        if existing is not None and existing.permanence == "temporary":
+            existing.expires_at = expires_at
+            return existing
+        detail = today
+        existing = by_detail.get(today)
+    elif existing is not None and existing.permanence == "temporary":
+        # Preserve the legacy temporary entry and its ID before storing the
+        # user's permanent instruction under the original, undated key.
+        existing.detail = today
+        db.flush()
+        existing = None
+    if existing is None:
+        existing = FoodMemory(user_id=user_id, kind=kind, subject=subject, detail=detail,
+                              permanence=permanence, expires_at=expires_at)
+        db.add(existing)
+    elif existing.permanence != "explicit" or permanence == "explicit":
+        existing.permanence = permanence
+        existing.expires_at = expires_at
+    return existing
 
 
 def profile_payload(profile: TasteProfile) -> dict:
@@ -587,6 +605,9 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
         "clarification": (
             "Enter a per-person or per-dish limit. Group totals cannot be checked against individual prices."
             if "group budget" in intent["unsupported_constraints"]
+            else "Please complete the ingredient, preparation or price restriction."
+            if {"incomplete restriction", "unverified required attribute", "unverified required ingredient"}.intersection(
+                intent["unsupported_constraints"])
             else "Enter a valid budget in whole rupees from ₹1 to ₹1,00,000. Check the range and maximum."
             if "budget" in intent["contradictions"]
             else "The demo catalog can't verify this dietary requirement; no dishes were recommended."
@@ -1731,11 +1752,11 @@ def create_food_memory(body: FoodMemoryRequest, db: Session = Depends(get_db), u
     permanence = ("temporary" if scope == "today" or body.permanence == "temporary"
                   else "explicit" if body.permanence == "explicit" or
                   body.text.lower().startswith(("never ", "remember ")) else "inferred")
-    expires = _next_midnight() if permanence == "temporary" else None
+    expires = _next_midnight(body.time_zone) if permanence == "temporary" else None
     memory = save_memory(db, user.id, "preference", subject, detail, permanence, expires)
     db.commit()
     db.refresh(memory)
-    return {"id": memory.id, "subject": memory.subject, "detail": memory.detail, "permanence": memory.permanence, "expires_at": memory.expires_at}
+    return {"id": memory.id, "subject": memory.subject, "detail": memory.detail, "permanence": memory.permanence, "expires_at": memory.expiry_utc}
 
 
 @app.get("/api/v1/food-memory")
@@ -1744,8 +1765,8 @@ def list_food_memory(db: Session = Depends(get_db), user: User = Depends(current
     now = datetime.now(timezone.utc)
     return [{
         "id": memory.id, "kind": memory.kind, "subject": memory.subject, "detail": memory.detail,
-        "permanence": memory.permanence, "expires_at": memory.expires_at,
-        "active": memory.expires_at is None or memory.expires_at.replace(tzinfo=timezone.utc) > now,
+        "permanence": memory.permanence, "expires_at": memory.expiry_utc,
+        "active": memory.expiry_utc is None or memory.expiry_utc > now,
     } for memory in memories]
 
 
@@ -1758,9 +1779,12 @@ def delete_food_memory(memory_id: int, db: Session = Depends(get_db), user: User
     db.commit()
 
 
-def _next_midnight():
-    local = datetime.now().astimezone()
-    return (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+def _next_midnight(time_zone: str | None = None) -> datetime:
+    # Build tomorrow as a calendar date so a DST change cannot shift expiry.
+    # For older clients without a zone, interpret naive midnight on the host.
+    zone = ZoneInfo(time_zone) if time_zone else None
+    tomorrow = utc_now().astimezone(zone).date() + timedelta(days=1)
+    return datetime.combine(tomorrow, datetime.min.time(), tzinfo=zone).astimezone(timezone.utc)
 
 
 @app.post("/api/v1/agent/chat")
@@ -1789,10 +1813,11 @@ def agent_chat(
             subjects = parsed["excluded_ingredients"]
             if parsed["spice_level"] == "low":
                 subjects = [*subjects, "spicy"]
+            expires = _next_midnight(body.time_zone)
             for subject in subjects:
-                save_memory(db, user.id, "conversation", subject, f"Avoid {subject} today.",
-                            "temporary", _next_midnight())
-                memory_result = {"subject": subject, "permanence": "temporary"}
+                stored = save_memory(db, user.id, "conversation", subject, f"Avoid {subject} today.",
+                                     "temporary", expires)
+                memory_result = {"subject": subject, "permanence": stored.permanence}
             if memory_result:
                 db.commit()
     elif user and scope == "request":
@@ -1802,9 +1827,9 @@ def agent_chat(
         if extracted and (explicit or habitual):
             subject, detail = extracted
             permanence = "explicit" if explicit else "inferred"
-            save_memory(db, user.id, "conversation", subject, detail, permanence, None)
+            stored = save_memory(db, user.id, "conversation", subject, detail, permanence, None)
+            memory_result = {"subject": subject, "permanence": stored.permanence}
             db.commit()
-            memory_result = {"subject": subject, "permanence": permanence}
     client_id = request.client.host if request.client else "unknown"
 
     def understand(query: str) -> dict:

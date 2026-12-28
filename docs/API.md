@@ -38,4 +38,6 @@ POST `/food/feedback` accepts one of `dish_id` or `evidence_id`. Clients may sen
 | DELETE `/agent/history` | Clear conversation memories. Entries from the memory form remain. |
 | DELETE `/food-memory/{memory_id}` | Forget one memory belonging to the caller. |
 
-In signed-in agent chat, “today” expires at the next server-local midnight. “This meal” applies only to the current request. “Forget my previous preference” removes the most recent conversation memory. Use the password-confirmed account closure operation described above to remove the profile and all personal activity. See [preference ranking](PERSONALIZATION.md) for migration limits.
+POST `/food-memory` and POST `/agent/chat` accept an optional IANA `time_zone` such as `Asia/Kolkata`. The browser supplies its zone. “Today” expires at the next midnight in that zone, stored and returned as UTC. Older clients that omit the field use server-local midnight. Unknown zones return 422. Temporary and permanent entries can be removed independently. Repeating an inference cannot downgrade an explicit preference.
+
+In signed-in agent chat, “This meal” applies only to the current request. “Forget my previous preference” removes the most recent conversation memory. Use the password-confirmed account closure operation described above to remove the profile and all personal activity. See [preference ranking](PERSONALIZATION.md) for migration limits.

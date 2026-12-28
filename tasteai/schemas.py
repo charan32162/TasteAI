@@ -1,6 +1,20 @@
 from decimal import Decimal
+from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _known_zone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("Use an IANA time zone such as Asia/Kolkata.") from exc
+    return value
+
+
+TimeZoneName = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(_known_zone)]
+
 
 FEATURE_NAMES = {
     "spice", "sweet", "sour", "salty", "richness", "oiliness", "smokiness",
@@ -61,6 +75,7 @@ class TasteProfileUpdate(BaseModel):
 
 
 class FoodSearchRequest(BaseModel):
+    time_zone: TimeZoneName | None = None
     query: str = Field(default="", max_length=500)
     budget_max: int | None = Field(default=None, ge=1, le=100000, strict=True)
     exploration: float = Field(default=0.3, ge=0, le=1)
@@ -422,6 +437,7 @@ class FoodFeedbackRequest(BaseModel):
 
 
 class FoodMemoryRequest(BaseModel):
+    time_zone: TimeZoneName | None = None
     text: str = Field(min_length=2, max_length=500)
     permanence: str = "inferred"
 
