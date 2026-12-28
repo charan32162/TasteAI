@@ -11,7 +11,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .budget import parse_budget
+from .budget import parse_budget, price_allowed
+from .eligibility import dietary_conflict, required_supported, title_supported
 from .engine import NON_VEG, parse_intent
 from .menu_evidence import normalize_dish_name, restaurants_with_dish_evidence
 from .models import CanonicalDish, DishAlias, TasteProfile
@@ -112,6 +113,7 @@ def search_menu_evidence(
     restaurant_identity_ids: set[str] | None = None,
     mode: str = "auto",
     known_dish_names: set[str] | None = None,
+    blocked_by_memory: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     if not isinstance(query, str) or len(query) > 500:
@@ -124,7 +126,7 @@ def search_menu_evidence(
         if mode not in {"usual", "different", "surprise"}:
             raise ValueError("Evidence recommendation mode is invalid.")
         intent["recommendation_mode"] = mode
-    dish_query = extract_requested_dish(query, intent)
+    dish_query = extract_requested_dish(intent["target_text"], intent)
     policy = evidence_stale_policy()
     weights = evidence_ranking_weights()
     excluded: dict[str, int] = {}
@@ -139,6 +141,9 @@ def search_menu_evidence(
     unsupported_profile_dietary = sorted(
         profile_dietary - {"vegetarian", "vegan", "plant-based"}
     )
+    if blocked_by_memory:
+        return _empty_result(query, dish_query, intent, policy, weights, "memory_unverified",
+                             "This menu cannot verify your saved exclusions.")
     if intent["unsupported_constraints"] or intent["contradictions"] or unsupported_profile_dietary:
         reasons = [
             *intent["unsupported_constraints"],
@@ -216,6 +221,9 @@ def search_menu_evidence(
             exclude("conflicting_evidence")
             continue
 
+        if _dietary_conflict_in_sources(selected_rows, intent, profile_dietary):
+            exclude("dietary_conflict")
+            continue
         representative = max(
             selected_rows,
             key=lambda row: (
@@ -255,7 +263,7 @@ def search_menu_evidence(
             if candidate["freshness"]["state"] == "stale":
                 exclude("stale_price")
                 continue
-            price_status = _within_budget(candidate["price"], intent["budget_max"])
+            price_status = _within_budget(candidate["price"], intent)
             if intent.get("budget_min"):
                 floor = candidate["price"]["amount"] or candidate["price"]["minimum"]
                 if floor is None or Decimal(floor) < intent["budget_min"]:
@@ -429,6 +437,23 @@ def _empty_result(
     }
 
 
+def _dietary_conflict_in_sources(rows, intent, profile_dietary):
+    """A representative row must not hide evidence from another current source."""
+    vegan = intent["vegan"] or bool(profile_dietary & {"vegan", "plant-based"})
+    vegetarian = vegan or intent["vegetarian"] or "vegetarian" in profile_dietary
+    labels = {str(label).casefold().strip().replace("-", " ").replace("_", " ")
+              for row in rows for label in (row.get("food_type"), *(row.get("dietary_attributes") or []))}
+    claims_veg = bool(labels & {"veg", "vegetarian", "vegan", "plant based"})
+    claims_meat = bool(labels & {"non veg", "non vegetarian", "nonveg", "egg", "eggetarian"})
+    if (claims_meat and (vegetarian or claims_veg)) or (intent["non_vegetarian"] and claims_veg):
+        return True
+    for row in rows:
+        text = " ".join(str(row.get(key) or "") for key in INGREDIENT_EVIDENCE_FIELDS)
+        if dietary_conflict(text, vegetarian or claims_veg, vegan or "vegan" in labels):
+            return True
+    return False
+
+
 def _has_conflicting_claims(rows: list[dict[str, Any]]) -> bool:
     prices = {
         (
@@ -453,6 +478,16 @@ def _has_conflicting_claims(rows: list[dict[str, Any]]) -> bool:
     return len(availability) > 1
 
 
+def price_origin(row):
+    if row["price"]["state"] != "known":
+        return "unknown"
+    if row["source_type"] == "user_captured_menu_photo":
+        return "user_provided"
+    if row["evidence_state"] == "verified":
+        return "verified_observation"
+    return "menu_observation"
+
+
 def _merge_candidate_evidence(
     rows: list[dict[str, Any]],
     representative: dict[str, Any],
@@ -464,6 +499,7 @@ def _merge_candidate_evidence(
     for row in rows[1:]:
         common_dietary.intersection_update(row["dietary_attributes"] or [])
     chosen_price = dict(price_source["price"])
+    chosen_price["origin"] = price_origin(price_source)
     chosen_price["source_id"] = price_source["source_id"]
     chosen_price["evidence_id"] = price_source["evidence_id"]
     availability_rows = [
@@ -553,6 +589,17 @@ def _hard_constraint_failure(
     intent: dict[str, Any],
     profile_dietary: set[str],
 ) -> str | None:
+    if intent["preparation_restrictions"] or intent["mandatory_attributes"]:
+        return "preparation_unverified"
+    text = _evidence_text(candidate)
+    vegan = intent["vegan"] or bool(profile_dietary & {"vegan", "plant-based"})
+    vegetarian = vegan or intent["vegetarian"] or "vegetarian" in profile_dietary
+    if dietary_conflict(text, vegetarian, vegan):
+        return "dietary_conflict"
+    if not title_supported(candidate["dish"]["name"], intent):
+        return "dish_mismatch"
+    if not required_supported(candidate["dish"]["name"], intent["required_ingredients"]):
+        return "required_ingredient_unverified"
     if intent.get("non_vegetarian"):
         label = (candidate["dish"]["food_type"] or "").casefold().strip().replace("-", " ")
         if label not in {"non veg", "non vegetarian", "nonveg"} or _explicitly_vegetarian(candidate):
@@ -702,7 +749,7 @@ def _contains_term(text: str, term: str) -> bool:
     )
 
 
-def _within_budget(price: dict[str, Any], budget: int) -> str:
+def _within_budget(price: dict[str, Any], intent: dict) -> str:
     if price["state"] != "known":
         return "price_unknown"
     if price["currency"] != "INR":
@@ -710,7 +757,8 @@ def _within_budget(price: dict[str, Any], budget: int) -> str:
     ceiling_text = price["amount"] or price["maximum"]
     if ceiling_text is None:
         return "price_range_unknown"
-    return "eligible" if Decimal(ceiling_text) <= Decimal(budget) else "price_over_budget"
+    return "eligible" if price_allowed(intent, price["amount"] or price["minimum"] or ceiling_text,
+                                       high=ceiling_text) else "price_over_budget"
 
 
 def _candidate_scores(
@@ -733,10 +781,11 @@ def _candidate_scores(
     price_amount = price["amount"] or price["maximum"]
     if price["state"] == "known" and price["currency"] == "INR" and price_amount is not None:
         amount = float(Decimal(price_amount))
-        budget = intent.get("budget_max")
-        target = budget if budget is not None else intent.get("budget_target")
+        target = intent.get("budget_target")
         if target:
-            scores["price_fit"] = max(0.0, min(100.0, 100.0 * (1 - amount / float(target))))
+            scores["price_fit"] = max(0.0, 100.0 * (1 - abs(amount - target) / target))
+        elif intent.get("budget_max"):
+            scores["price_fit"] = max(0.0, min(100.0, 100.0 * (1 - amount / intent["budget_max"])))
     taste_signals = []
     if profile and profile.preferred_cuisines and candidate["dish"]["cuisine"]:
         taste_signals.append(

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from tasteai.engine import parse_intent, rank_dishes
 from tasteai.learning import fit, personalize, vector
-from tasteai.models import FoodEvent
+from tasteai.models import FoodEvent, FoodMemory
 from tasteai.tests.test_engine import dish, profile
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -54,6 +54,55 @@ class LearningTests(unittest.TestCase):
         self.assertLessEqual(abs(trace["adjustment"]), 12)
         self.assertEqual(trace["base_score"] + trace["adjustment"], row["match_percent"])
         self.assertIn("feedback", row["why"][-1])
+
+    def test_filtered_candidates_keep_historical_training_context(self):
+        candidates = self.dishes[1:2]
+        rating = event(5)
+        expected = fit(self.dishes, 1, [rating], NOW)
+        self.assertEqual(expected[1], 1)
+        rating.learning_context = {"enabled": True, "dish": {
+            "id": "rated", "cuisine": self.dishes[0].cuisine, "ingredients": self.dishes[0].ingredients,
+            "attributes": self.dishes[0].attributes}}
+        self.assertEqual(fit(candidates, 1, [rating], NOW), expected)
+        self.assertEqual(fit(candidates, 2, [rating], NOW), ({}, 0))
+        rating.learning_context = {"enabled": False}
+        self.assertEqual(fit(self.dishes, 1, [rating], NOW), ({}, 0))
+
+    def test_learned_spice_changes_order_and_mixed_spice_has_no_weight(self):
+        mild = dish("mild", "Z", attributes={"spice": 2})
+        hot = dish("hot", "A", attributes={"spice": 9})
+        self.person.features["spice"] = 2
+        self.person.feature_provenance = {"spice": "learned"}
+        rows = rank_dishes([hot, mild], self.person, [], [], parse_intent(""))
+        self.assertEqual(rows[0]["dish_id"], mild.id)
+        self.assertGreater(rows[0]["components"]["taste"], rows[1]["components"]["taste"])
+        self.person.feature_provenance = {"spice": "mixed"}
+        rows = rank_dishes([hot, mild], self.person, [], [], parse_intent(""))
+        self.assertTrue(all(r["components"]["taste"] is None for r in rows))
+
+    def test_temporary_rules_expire_and_stay_account_scoped(self):
+        now = datetime.now(timezone.utc)
+        m = FoodMemory(user_id=1, permanence="temporary", subject="chickpeas",
+                       expires_at=now + timedelta(hours=1))
+        def search():
+            return rank_dishes(self.dishes, self.person, [], [m], parse_intent(""))
+        self.assertFalse(search())
+        m.user_id = 2
+        self.assertTrue(search())
+        m.user_id = 1
+        m.expires_at = now - timedelta(minutes=1)
+        self.assertTrue(search())
+
+    def test_personalization_uses_full_history_after_shortlisting(self):
+        rating = event()
+        rating.created_at = datetime.now(timezone.utc)
+        kwargs = dict(profile=self.person, events=[rating], memories=[], intent=parse_intent("under 150"))
+        full = rank_dishes(self.dishes, **kwargs)
+        filtered = rank_dishes(self.dishes[1:], **kwargs, learning_dishes=self.dishes)
+        expected = next(row for row in full if row["dish_id"] == "similar")
+        self.assertEqual([row["dish_id"] for row in filtered], ["similar"])
+        self.assertEqual(filtered[0]["explanation"]["ranking_trace"]["feedback_model"],
+                         expected["explanation"]["ranking_trace"]["feedback_model"])
 
     def test_engine_integration(self):
         recent = event(1)

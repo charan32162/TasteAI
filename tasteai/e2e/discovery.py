@@ -21,13 +21,13 @@ def run():
             with page.expect_response("**/food/search") as first:
                 page.click("#pantry-form button")
             result = first.value.json()["recommendations"]
-            assert result and all(r["vegetarian"] and r["price_inr"] <= 250 and r["pantry"]["available"] for r in result)
+            assert result and all(r["vegetarian"] and r["price_inr"] < 250 and r["pantry"]["available"] for r in result)
             expect(page.locator("#best-result .coverage")).to_be_visible()
             with page.expect_response("**/food/search") as second:
                 page.click("#best-result .related")
             similar = second.value.json()["recommendations"]
             assert similar and all(r["dish_id"] != result[0]["dish_id"] and r["vegetarian"]
-                                   and r["price_inr"] <= 250 and r["similarity"] for r in similar)
+                                   and r["price_inr"] < 250 and r["similarity"] for r in similar)
             page.click('[data-view="reference"]')
             expect(page.locator("#reference-list")).to_contain_text("Dosa")
             page.fill("#reference-query", "chicken biryani")

@@ -1,12 +1,12 @@
 import json
-from functools import lru_cache
 import math
 import os
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .budget import parse_budget
+from .eligibility import _DAIRY, _MEAT, _excluded_terms, _matches_term, _numeric_attribute, eligibility
+from .food_request import NON_VEG, parse_intent
 from .learning import personalize
 from .models import Dish, FoodEvent, FoodMemory, TasteProfile
 
@@ -26,20 +26,6 @@ DEFAULT_INTENT_WEIGHTS = {
     "smokiness": 1.0,
 }
 FEATURES = ("spice", "sweet", "sour", "salty", "richness", "oiliness", "smokiness", "crunch", "texture", "portion_size")
-NON_VEG = re.compile(r"\bnon[- ]?veg(?:etarian)?\b")
-PROTEINS = (
-    "chicken", "fish", "egg", "paneer", "tofu", "mutton", "beef", "pork",
-    "shrimp", "prawns", "seafood", "chickpeas", "lentils", "mushrooms",
-)
-SUPPORTED_DIETARY_TERMS = ("vegetarian", "veggie", "veg", "vegan", "plant-based")
-UNSUPPORTED_DIETARY_PATTERNS = (
-    r"\b(?:allerg(?:y|ic|ies|ens?)|intoleran(?:ce|t)|celiac|coeliac)\b",
-    r"\b(?:gluten|dairy|lactose|nuts?|peanuts?|tree nuts?|sesame|shellfish|soy|soya|eggs?|milk|wheat|fish)\s*[- ]?free\b",
-    r"\b(?:halal|kosher)\b",
-)
-MEAT_PROTEINS = ("chicken", "fish", "mutton", "beef", "pork", "shrimp", "prawns", "seafood")
-
-
 def _normalized_weights(environment_key: str, defaults: dict[str, float]) -> dict[str, float]:
     raw = os.getenv(environment_key)
     if not raw:
@@ -67,208 +53,25 @@ def intent_weights() -> dict[str, float]:
     return _normalized_weights("TASTEAI_INTENT_WEIGHTS", DEFAULT_INTENT_WEIGHTS)
 
 
-def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
-    text = query.lower().replace("’", "'")
-    text = re.sub(r"\b(?:exclude|excluding|skip|hold the|remove)\b", "avoid", text)
-    text = re.sub(r"\b([a-z]+)\s+(?:lekunda|vaddu)\b", r"without \1. ", text)
-    text, minimum, budget, budget_target, invalid_budget = parse_budget(text, budget_max)
-    text = re.sub(r"\bno (\w+) no\b", r"no \1 and no", text)
-    text = re.sub(r",\s*(?:suggest|show|recommend)\b", ". ", text)
-    text = re.sub(r"\b(?:no|avoid|without|never|not|don't want|do not want)\s+non[- ]?veg(?:etarian)?\b", "vegetarian", text)
-    non_veg = bool(NON_VEG.search(text))
-    text = NON_VEG.sub(" ", text)
-    text = re.sub(r"\b([a-z]+)\s+nahi\s+chahiye\b", r"without \1. ", text)
-    protein_aliases = {
-        "chicken": ("chicken", "chickens"), "fish": ("fish",),
-        "egg": ("egg", "eggs"), "paneer": ("paneer",), "tofu": ("tofu",),
-        "mutton": ("mutton",), "beef": ("beef",), "pork": ("pork",),
-        "shrimp": ("shrimp", "shrimps"), "prawns": ("prawn", "prawns"),
-        "seafood": ("seafood",), "chickpeas": ("chickpea", "chickpeas"),
-        "lentils": ("lentil", "lentils"), "mushrooms": ("mushroom", "mushrooms"),
-    }
-    alias_to_protein = {
-        alias: protein for protein, aliases in protein_aliases.items() for alias in aliases
-    }
-    protein_terms = "|".join(
-        re.escape(alias) for alias in sorted(alias_to_protein, key=len, reverse=True)
-    )
-    protein_pattern = re.compile(rf"\b(?:{protein_terms})\b")
-    negator_pattern = re.compile(
-        r"\b(?:i\s+)?(?:do not|don't|dont|not|no|avoid|without|never)\s+"
-        r"(?:(?:want|like|eat|have)\s+)?(?:any\s+)?"
-    )
-    negative_spans = []
-    excluded_proteins_set = set()
-    for marker in negator_pattern.finditer(text):
-        remainder = text[marker.end():]
-        boundary = re.search(r"[.;!?]|\b(?:but|maybe|just|instead|only|with)\b", remainder)
-        end = marker.end() + (boundary.start() if boundary else len(remainder))
-        negative_spans.append((marker.start(), end))
-        excluded_proteins_set.update(
-            alias_to_protein[match.group(0)] for match in protein_pattern.finditer(text[marker.end():end])
-        )
-    negative_text = text
-    for start, end in reversed(negative_spans):
-        negative_text = negative_text[:start] + " " + negative_text[end:]
-    if "seafood" in excluded_proteins_set:
-        excluded_proteins_set.update({"fish", "prawns", "shrimp", "crab", "salmon", "tuna", "anchovy"})
-    excluded_proteins = sorted(excluded_proteins_set)
-    protein = next(
-        (
-            alias_to_protein[alias]
-            for alias in sorted(alias_to_protein, key=len, reverse=True)
-            if re.search(rf"\b{re.escape(alias)}\b", negative_text)
-        ),
-        None,
-    )
-    no_meat = bool(re.search(
-        r"\b(?:no|without|avoid|don't want|do not want)\b[^,.;!?]{0,40}\bmeat\b",
-        text,
-    ))
-    if no_meat:
-        excluded_proteins = sorted(set(excluded_proteins) | set(MEAT_PROTEINS))
-    avoid: list[str] = []
-    avoid_pattern = re.compile(
-        r"\b(?:i\s+)?(?:do\s+not|don't|dont|not|no|avoid|without|never)\s+"
-        r"(?:want\s+|like\s+|eat\s+|have\s+)?(?:any\s+)?(?:the\s+)?([a-z][a-z ,&-]+)"
-        r"|\b(?:bored of|tired of|sick of|done with)\s+([a-z][a-z ,&-]+)"
-    )
-    excluded_phrases = {
-        "spicy", "spice", "hot", "mild", "crispy", "crunchy", "filling",
-        "something", "food", "anything", "too spicy", "oily", "sweet",
-        "sour", "smoky", "smoke", "rich", "creamy", "light", "teekha", "halka",
-        "healthy", "flavorful", "flavourful", "menu", "menu details",
-    }
-    for match in avoid_pattern.finditer(text):
-        raw_phrase = match.group(1) or match.group(2) or ""
-        clause = re.split(r"\b(?:under|below|up to|around|with|but|for|less|too|today|please|maybe|just|instead|only)\b", raw_phrase)[0]
-        for part in re.split(r"[,&]|\b(?:and|or)\b", clause):
-            phrase = re.sub(r"^(?:no|avoid|without|any)\s+", "", part.strip())
-            if phrase and phrase not in excluded_phrases and phrase not in excluded_proteins:
-                avoid.append(phrase)
-    # A comma-separated follow-up can revise a soft spice preference.
-    spice_text = next((part for part in reversed(text.split(",")) if re.search(
-        r"\b(?:spicy|spice|hot|chilli|chili|teekha|mild)\b", part)), text)
-    positive_spice_text = re.sub(r"\b(?:less|not|not too|nothing too|no|avoid) spicy\b", "", spice_text)
-    spice_high = bool(re.search(r"\b(?:spicy|extra spicy|very spicy|hot|chilli|chili|teekha)\b", positive_spice_text))
-    spice_low = bool(re.search(r"\b(?:mild|less spicy|not spicy|not too spicy|nothing too spicy|no spicy|no spice|avoid spicy|avoid spice)\b", spice_text))
-    spice = "low" if spice_low else "high" if spice_high else None
-    attribute_targets: dict[str, str] = {}
-    attribute_patterns = {
-        "sweet": (r"\b(?:sweet|sugary)\b", r"\b(?:not sweet|less sweet|not too sweet|no sweetness|nothing too sweet|too sweet)\b"),
-        "sour": (r"\b(?:sour|tangy)\b", r"\b(?:not sour|less sour|not too sour)\b"),
-        "smokiness": (r"\b(?:smoky|smokiness)\b", r"\b(?:not smoky|less smoky)\b"),
-        "richness": (r"\b(?:rich|creamy|creaminess)\b", r"\b(?:not rich|less rich|not creamy)\b"),
-        "oiliness": (r"\b(?:oily|oiliness)\b", r"\b(?:not oily|oily nahi|less oily|not too oily|low oil|light|halka|healthy)\b"),
-    }
-    for attribute, (high_pattern, low_pattern) in attribute_patterns.items():
-        if re.search(low_pattern, text):
-            attribute_targets[attribute] = "low"
-        elif re.search(high_pattern, text):
-            attribute_targets[attribute] = "high"
-    if spice:
-        attribute_targets["spice"] = spice
-    if re.search(r"\b(?:crispy|crunchy|crisp)\b", text):
-        attribute_targets["crunch"] = "high"
-    if re.search(r"\b(?:filling|hearty|substantial|big portion|hungry|pet bharne wala)\b", text):
-        attribute_targets["portion_size"] = "high"
-    unsupported = sorted({
-        match.group(0).strip()
-        for pattern in UNSUPPORTED_DIETARY_PATTERNS
-        for match in re.finditer(pattern, text)
-    })
-    high_protein_unsupported = bool(re.search(r"\b(?:high[- ]protein|protein[- ]rich)\b", text))
-    if high_protein_unsupported:
-        unsupported.append("high protein")
-    vegan = bool(re.search(r"\b(?:vegan|plant-based)\b", text))
-    vegetarian = vegan or bool(re.search(r"\b(?:vegetarian|veggie|veg)\b", text))
-    filling = "portion_size" in attribute_targets
-    adventure = bool(re.search(r"\b(?:adventurous|surprise|different|new|never tried|outside my usual|outside my usual choices)\b", text))
-    if re.search(r"\b(?:usual|usually|normally|what i like|what i enjoy)\b", text):
-        recommendation_mode = "usual"
-    elif re.search(r"\b(?:different|something new|outside my usual)\b", text):
-        recommendation_mode = "different"
-    elif re.search(r"\b(?:surprise|never tried|adventurous)\b", text):
-        recommendation_mode = "surprise"
-    else:
-        recommendation_mode = "auto"
-    affordable = bool(re.search(r"\b(?:cheap|cheaper|affordable|budget[- ]friendly|low[- ]cost)\b", text))
-    value_requested = bool(re.search(r"\b(?:good value|value for money|best value|great value)\b", text))
-    unavailable_signals = []
-    if value_requested:
-        unavailable_signals.append("value for money (no quality or verified price-comparison data)")
-    if re.search(r"\b(?:flavorful|flavourful|full of flavor|full of flavour)\b", text):
-        unavailable_signals.append("flavor intensity")
-    if re.search(r"\b(?:soggy|sogginess)\b", text):
-        unavailable_signals.append("sogginess")
-    if high_protein_unsupported:
-        unavailable_signals.append("protein quantity")
-    positive_protein = protein
-    contradictions = ["budget"] if invalid_budget else []
-    if non_veg and (vegetarian or no_meat):
-        contradictions.append("diet")
-    if spice_high and spice_low:
-        contradictions.append("spice")
-    if vegan and positive_protein == "paneer":
-        contradictions.append("protein")
-    if vegetarian and positive_protein in (*MEAT_PROTEINS, "egg"):
-        contradictions.append("protein")
-    if positive_protein and positive_protein in excluded_proteins:
-        contradictions.append("protein")
-    if any(re.search(rf"\b{re.escape(item)}\b", negative_text) for item in excluded_proteins):
-        contradictions.append("protein")
-    restaurant_discovery = bool(re.search(r"\b(?:restaurant|restaurants|place to eat|places to eat)\b", text))
-    location_requested = bool(re.search(r"\b(?:near me|nearby|around here|close to me|in my area)\b", text))
-    understood = bool(
-        non_veg or protein or excluded_proteins or spice or attribute_targets or vegetarian or budget is not None
-        or budget_target is not None or avoid or adventure or affordable or value_requested
-        or unsupported or location_requested
-    )
-    ambiguous = not understood and bool(text.strip())
-    return {
-        "query": query.strip(),
-        "south_indian": bool(re.search(r"\bsouth indian\b", negative_text)),
-        "meal_type": "main_course" if re.search(r"\b(?:lunch|dinner)\b", negative_text)
-        else next((m for m in ("breakfast", "snack", "dessert", "beverage")
-                   if re.search(rf"\b{m}s?\b", negative_text)), None),
-        "dish_terms": sorted(set(re.findall(
-            r"\b(?:biryani|dosa|idli|pesarattu|paratha|pizza|burger|samosa|pulao|noodles|pasta|vada|upma|poha|uttapam|kheer|rasam|khichdi|roti|naan|tikka|pongal)\b",
-            negative_text.replace("biriyani", "biryani").replace("idly", "idli").replace("dosai", "dosa"),
-        ))),
-        "protein": protein,
-        "exclude_proteins": excluded_proteins,
-        "spice_level": spice,
-        "crunchy": bool(re.search(r"\b(?:crispy|crunchy)\b", text)),
-        "filling": filling,
-        "healthy": bool(re.search(r"\b(?:healthy|light|low oil)\b", text)),
-        "vegetarian": vegetarian,
-        "non_vegetarian": non_veg,
-        "budget_min": minimum,
-        "vegan": vegan,
-        "budget_max": budget,
-        "budget_target": budget_target,
-        "avoid": sorted(set(avoid)),
-        "attribute_targets": attribute_targets,
-        "unsupported_constraints": sorted(set(unsupported)),
-        "unavailable_signals": unavailable_signals,
-        "contradictions": sorted(set(contradictions)),
-        "affordable": affordable,
-        "value_requested": value_requested,
-        "adventure_level": "high" if adventure else "medium",
-        "recommendation_mode": recommendation_mode,
-        "ambiguous": ambiguous,
-        "restaurant_discovery": restaurant_discovery,
-        "location_requested": location_requested,
-    }
-
-
 def active_memories(memories: list[FoodMemory]) -> list[FoodMemory]:
     now = datetime.now(timezone.utc)
-    return [memory for memory in memories if memory.expires_at is None or memory.expires_at.replace(tzinfo=timezone.utc) > now]
+    return [m for m in memories if m.expiry_utc is None or m.expiry_utc > now]
+
+
+def is_exclusion(memory):
+    return memory.permanence in {"explicit", "temporary"} and memory.subject != "spicy"
 
 
 def capture_memory(text: str) -> tuple[str, str] | None:
-    normalized = text.lower()
+    normalized = text.lower().strip()
+    preference = re.fullmatch(
+        r"(?:remember (?:that )?i dislike|no|avoid|without)\s+([a-z][a-z -]{0,35}?)"
+        r"(?:\s+(?:today|for now|for this meal|just this time|tonight))?[.!]?", normalized)
+    if preference and preference[1] not in {"spicy", "spicy food", "spice", "hot"}:
+        subject = preference[1].strip()
+        return subject, f"Asked to avoid {subject}."
+    if re.fullmatch(r"i usually prefer less spicy food[.!]?", normalized):
+        return "spicy", "Prefers milder food."
     temporary = re.search(r"\b(?:avoid|no)\s+(?:any\s+)?(?:spicy|spice|hot)(?:\s+food)?\s+(?:today|for now)\b", normalized)
     if temporary:
         return "spicy", "Asked to avoid spicy food temporarily."
@@ -281,17 +84,6 @@ def capture_memory(text: str) -> tuple[str, str] | None:
         subject = oily.group(1).strip().split()[-1]
         return subject, f"Previously said {subject} was too oily."
     return None
-
-
-def _numeric_attribute(dish: Dish, feature: str) -> float | None:
-    value = dish.attributes.get(feature)
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number if math.isfinite(number) and 0 <= number <= 10 else None
 
 
 def update_profile_from_rating(profile: TasteProfile, dish: Dish, rating: int) -> None:
@@ -349,71 +141,6 @@ def update_profile_from_feedback(profile: TasteProfile, action: str) -> str | No
     return feature if updated != previous else None
 
 
-def _matches_term(dish: Dish, term: str) -> bool:
-    normalized = re.sub(r"[^a-z0-9]+", " ", term.lower()).strip()
-    if not normalized:
-        return False
-    haystack = " ".join((dish.name, dish.description, dish.cuisine, *dish.ingredients)).lower()
-    normalized_haystack = re.sub(r"[^a-z0-9]+", " ", haystack)
-    return bool(re.search(rf"(?<![a-z0-9]){re.escape(normalized)}(?![a-z0-9])", normalized_haystack))
-
-
-# Conservative evidence matching for exclusions only. A category match
-# does not establish that an unlisted allergen is absent.
-_DAIRY = {"butter", "cheese", "cream", "curd", "ghee", "milk", "paneer",
-          "whey", "yogurt", "yoghurt", "casein", "khoya", "malai"}
-_MEAT = set(MEAT_PROTEINS) | {"lamb", "meat", "lard", "gelatin", "bacon",
-                                "salmon", "tuna", "anchovy", "crab", "duck"}
-_EXCLUSION_GROUPS = {
-    "dairy": _DAIRY,
-    "meat": _MEAT,
-    "nuts": {"nut", "peanut", "groundnut", "cashew", "walnut", "almond", "pistachio", "hazelnut"},
-    "peanut": {"groundnut", "peanut"},
-    "soy": {"soy", "soya", "tofu", "tempeh", "edamame"},
-    "chili": {"chilli", "chili", "chillies", "chilies"},
-}
-
-
-def _variants(term: str) -> set[str]:
-    term = term.strip().lower()
-    if term in {"tomato", "potato", "tomatoes", "potatoes"}:
-        root = term.removesuffix("es")
-        return {root, root + "es"}
-    root = term.removesuffix("s")
-    return {root, root + "s"}
-
-
-def _excluded_terms(terms: list[str]) -> set[str]:
-    expanded = set()
-    for term in terms:
-        variants = _variants(term)
-        for group, members in _EXCLUSION_GROUPS.items():
-            if group in variants or (group in {"peanut", "chili"} and members & variants):
-                variants.update(members)
-        for variant in variants:
-            expanded.update(_variants(variant))
-    return expanded
-
-
-_PROTEIN_ALIASES = {alias: protein for protein in PROTEINS for alias in _variants(protein)}
-
-
-@lru_cache(maxsize=1536)
-def _catalog_tokens(evidence):
-    return frozenset(re.findall(r"[a-z0-9]+", evidence.lower()))
-
-
-def _dish_proteins(dish: Dish, tokens: set[str]) -> set[str]:
-    metadata_protein = dish.attributes.get("protein")
-    proteins = {str(metadata_protein).lower()} if metadata_protein else set()
-    proteins.update(_PROTEIN_ALIASES[token] for token in tokens if token in _PROTEIN_ALIASES)
-    if "prawns" in proteins:
-        proteins.add("shrimp")
-    if "shrimp" in proteins:
-        proteins.add("prawns")
-    return proteins
-
-
 def _score_intent(dish: Dish, intent: dict[str, Any], profile: TasteProfile, weights: dict[str, float]) -> float | None:
     signal_scores: dict[str, float] = {}
     if intent.get("protein"):
@@ -430,8 +157,6 @@ def _score_intent(dish: Dish, intent: dict[str, Any], profile: TasteProfile, wei
     }
     for feature, direction in intent.get("attribute_targets", {}).items():
         value = _numeric_attribute(dish, feature)
-        if feature == "crunch" and value is None:
-            value = _numeric_attribute(dish, "texture")
         if value is None:
             continue
         normalized = max(0.0, min(10.0, value))
@@ -468,12 +193,8 @@ def _intent_explanations(dish: Dish, intent: dict[str, Any]) -> list[str]:
         explanations.append(f"You asked for {level}-spice food; its demo spice score is {spice:g}/10.")
     if intent.get("crunchy"):
         crunch = _numeric_attribute(dish, "crunch")
-        attribute_label = "crunch"
-        if crunch is None:
-            crunch = _numeric_attribute(dish, "texture")
-            attribute_label = "texture"
         if crunch is not None:
-            explanations.append(f"You asked for crispy food; its demo {attribute_label} score is {crunch:g}/10.")
+            explanations.append(f"You asked for crispy food; its demo crunch score is {crunch:g}/10.")
     portion = _numeric_attribute(dish, "portion_size")
     if intent.get("filling") and portion is not None:
         explanations.append(f"You asked for something filling; its demo portion-size score is {portion:g}/10.")
@@ -499,10 +220,15 @@ def _intent_explanations(dish: Dish, intent: dict[str, Any]) -> list[str]:
         explanations.append("No listed animal-derived ingredient appears in this fictional demo dish.")
     if intent.get("budget_max") is not None:
         if dish.price_inr is not None:
-            explanations.append(f"Listed at ₹{dish.price_inr}, within your ₹{intent['budget_max']} budget.")
-    elif intent.get("budget_target") is not None:
+            bound = "inclusive" if intent.get("budget_max_inclusive", True) else "strict upper bound"
+            explanations.append(f"Listed at ₹{dish.price_inr}, within your ₹{intent['budget_max']} budget ({bound}, demo price).")
+    if intent.get("budget_target") is not None:
         if dish.price_inr is not None:
             explanations.append(f"Listed at ₹{dish.price_inr}; your soft price target was around ₹{intent['budget_target']}.")
+    missing = [name for name in intent.get("attribute_targets", {}) if _numeric_attribute(dish, name) is None]
+    if missing:
+        labels = ", ".join(name.replace("_", " ") for name in missing)
+        explanations.append(f"No verified value for {labels}. These qualities did not contribute to the score.")
     adventure = _numeric_attribute(dish, "adventure")
     if intent.get("adventure_level") == "high" and adventure is not None:
         explanations.append(f"Its demo adventure score is {adventure:g}/10.")
@@ -518,8 +244,12 @@ def rank_dishes(
     exploration: float = 0.3,
     limit: int = 10,
     diagnostics: dict | None = None,
+    *, learning_dishes=None,
 ) -> list[dict[str, Any]]:
     weights = ranking_weights()
+    events = [event for event in events if event.user_id == profile.user_id
+              and (event.learning_context or {}).get("enabled", True)]
+    memories = [m for m in memories if m.user_id == profile.user_id]
     known = {event.dish_id for event in events if event.kind in {"tried", "like", "dislike"}}
     mode = intent.get("recommendation_mode", "auto")
     now = datetime.now(timezone.utc)
@@ -530,16 +260,17 @@ def rank_dishes(
     ratings: dict[str, list[int]] = {}
     for event in events:
         if event.rating is not None:
-            ratings.setdefault(event.dish_id, []).append(event.rating)
+            ratings[event.dish_id] = [event.rating]
     live_memories = active_memories(memories)
     excluded = [*intent.get("avoid", []), *profile.disliked_ingredients]
-    excluded.extend(memory.subject for memory in live_memories if memory.permanence == "explicit")
+    excluded.extend(m.subject for m in live_memories if is_exclusion(m))
     dietary_terms = {item.strip().lower() for item in profile.dietary_restrictions}
     profile_unsupported = [
         term for term in dietary_terms
         if term not in {"vegetarian", "vegan", "plant-based"}
     ]
-    temporary_spice_avoid = any(memory.subject.lower() == "spicy" and memory.permanence == "temporary" for memory in live_memories)
+    if not intent.get("spice_level") and any(m.subject == "spicy" for m in live_memories):
+        intent = {**intent, "spice_level": "low", "attribute_targets": {**intent.get("attribute_targets", {}), "spice": "low"}}
     budget = intent.get("budget_max")
     if intent.get("unsupported_constraints") or intent.get("contradictions") or profile_unsupported:
         return []
@@ -549,56 +280,24 @@ def rank_dishes(
         excluded.extend(_MEAT | {"egg"})
     if vegan:
         excluded.extend(_DAIRY | {"honey"})
-    blocked_terms = _excluded_terms(excluded)
+    blocked_terms = _excluded_terms([*excluded, *intent.get('exclude_proteins', [])])
     blocked_phrases = {term for term in blocked_terms if not term.isalnum()}
     cheapest = min((d.price_inr for d in dishes if d.price_inr is not None), default=None) if intent.get("affordable") else None
-    excluded_proteins = set(intent.get("exclude_proteins", []))
-    required_dishes = set(intent.get("dish_terms", []))
     scoring_weights = intent_weights()
     active_features = [name for name in FEATURES
-                       if (profile.feature_provenance or {}).get(name) in {"explicit", "inferred", "legacy"}]
+                       if (profile.feature_provenance or {}).get(name) in {"explicit", "inferred", "legacy", "learned"}
+                       and name in profile.features]
     result = []
     for dish in dishes:
-        if intent.get("non_vegetarian") and (vegetarian or dish.vegetarian is not False):
+        failure = eligibility(dish, intent, vegetarian=vegetarian, vegan=vegan,
+                              blocked_terms=blocked_terms, blocked_phrases=blocked_phrases,
+                              diagnostics=diagnostics)
+        if failure:
+            if diagnostics is not None:
+                reasons = diagnostics.setdefault("excluded", {})
+                reasons[failure] = reasons.get(failure, 0) + 1
             continue
-        if intent.get("south_indian") and dish.cuisine not in {
-            "Andhra", "Telangana", "Tamil", "Karnataka", "Kerala", "South Indian"
-        }:
-            continue
-        metadata = dish.attributes.get("dataset_metadata", {})
-        if intent.get("meal_type") and metadata and metadata.get("meal_type") != intent["meal_type"]:
-            continue
-        if required_dishes and not required_dishes.intersection(
-            re.findall(r"[a-z]+", dish.name.lower().replace("biriyani", "biryani"))
-        ):
-            continue
-        if vegan and "dataset_metadata" in dish.attributes and dish.attributes["dataset_metadata"].get("diet") != "vegan":
-            continue
-        if (blocked_terms or intent.get("exclude_proteins")) and (
-            not dish.ingredients or any(
-                not isinstance(item, str) or item.strip().lower() in {"", "unknown", "n/a", "unlisted"}
-                for item in dish.ingredients
-            )
-        ):
-            continue
-        evidence = " ".join((dish.name, dish.description, dish.cuisine, *dish.ingredients))
-        tokens = _catalog_tokens(evidence)
-        proteins = _dish_proteins(dish, tokens) if vegetarian or intent.get("protein") or intent.get("exclude_proteins") else set()
-        if vegetarian and (not dish.vegetarian or proteins & (_MEAT | {"egg"})):
-            continue
-        if intent.get("protein") and intent["protein"] not in proteins:
-            continue
-        if not excluded_proteins.isdisjoint(proteins) or not excluded_proteins.isdisjoint(tokens):
-            continue
-        if tokens & blocked_terms or any(_matches_term(dish, term) for term in blocked_phrases):
-            continue
-        price = getattr(dish, "price_inr", None)
-        if intent.get("budget_min") and (price is None or price < intent["budget_min"]):
-            continue
-        if diagnostics is not None and price is not None:
-            diagnostics["floor"] = min(price, diagnostics.get("floor", price))
-        if budget is not None and (price is None or price > budget):
-            continue
+        price = dish.price_inr
         known_features = [
             (feature, _numeric_attribute(dish, feature))
             for feature in active_features
@@ -620,20 +319,21 @@ def rank_dishes(
             history_score = min(history_score if history_score is not None else 50.0, 8.0)
         if price is None:
             price_score = None
-        elif budget is None:
+        elif budget is None or intent.get("budget_target") is not None:
             target_price = intent.get("budget_target")
             if target_price is None and intent.get("affordable"):
                 target_price = cheapest
-            if target_price is None:
-                target_price = 350 - 25 * int(profile.features.get("price_sensitivity", 5))
-            price_score = max(0.0, 100.0 - abs(price - target_price) * 0.35)
+            price_origin = (profile.feature_provenance or {}).get("price_sensitivity")
+            if (target_price is None and "price_sensitivity" in profile.features
+                    and price_origin in {"explicit", "learned", "legacy", "inferred"}):
+                target_price = 350 - 25 * profile.features["price_sensitivity"]
+            price_score = (max(0.0, 100.0 - abs(price - target_price) * 0.35)
+                           if target_price is not None else None)
         else:
             price_score = max(0.0, 100.0 - (price / budget) * 35.0)
         novelty_score = 18.0 if dish.id in known else 100.0
         if mode == "usual":
             novelty_score = 100.0 if dish.id in known else 62.0
-            if dish_ratings:
-                history_score = max(history_score or 0.0, 70.0)
         elif mode in {"different", "surprise"}:
             novelty_score = 0.0 if dish.id in known else 100.0
             if dish.id in known:
@@ -649,8 +349,6 @@ def rank_dishes(
         shift = max(0.0, min(1.0, exploration)) * (0.02 if has_explicit_intent else 0.06)
         blended_weights["novelty"] += shift
         blended_weights["taste"] -= shift
-        if taste is not None and temporary_spice_avoid and dish.attributes.get("spice", 0) >= 7:
-            taste *= 0.55
         inferred_penalty = 0.0
         for memory in live_memories:
             if memory.permanence != "inferred":
@@ -681,7 +379,7 @@ def rank_dishes(
         elif mode in {"different", "surprise"} and dish.id not in known:
             explanations.append("This keeps your hard constraints while exploring beyond your recent choices.")
         if dish_ratings:
-            explanations.append(f"Your previous rating for this dish averaged {sum(dish_ratings) / len(dish_ratings):.1f}/5.")
+            explanations.append(f"Your latest rating for this dish was {dish_ratings[-1]}/5.")
         if profile.preferred_cuisines and dish.cuisine in profile.preferred_cuisines:
             explanations.append(f"{dish.cuisine} is in your preferred cuisines.")
         matched_likes = [item for item in profile.liked_ingredients if _matches_term(dish, item)]
@@ -694,7 +392,7 @@ def rank_dishes(
             ),
         )[:2]
         explanations.extend(
-            f"Your Taste DNA is close on {feature.replace('_', ' ')} "
+            f"Compared your {feature.replace('_', ' ')} level "
             f"({profile.features.get(feature, 5)}/10 vs demo {dish.attributes[feature]}/10; "
             f"{(profile.feature_provenance or {}).get(feature)} preference)."
             for feature in closest_features
@@ -721,11 +419,13 @@ def rank_dishes(
             "cuisine": dish.cuisine, "price_inr": dish.price_inr, "vegetarian": dish.vegetarian,
             "ingredients": dish.ingredients, "attributes": dish.attributes,
             "restaurant": dish.restaurant.name, "source_label": dish.source_label,
+            "eligibility_scope": "synthetic_tags" if "demo" in dish.source_label.lower() else "catalog",
+            "price_source": "synthetic" if "demo" in dish.source_label.lower() else "unverified",
             "match_percent": match, "components": components, "why": explanations,
             "explanation": explanation,
             "confidence_label": "heuristic estimate",
         })
-    personalize(result, dishes, profile, events, now, exploration, mode)
+    personalize(result, dishes, profile, events, now, exploration, mode, learning_dishes=learning_dishes)
     ranked = sorted(result, key=lambda item: (-item["match_percent"], item["name"], item["dish_id"]))
     if mode not in {"different", "surprise"}:
         return ranked[:limit]
@@ -852,7 +552,9 @@ def taste_transfer_comparison(
     friend_features: dict[str, int],
     friend_rating: int,
 ) -> dict[str, Any]:
-    shared = [feature for feature in FEATURES if feature in friend_features]
+    known = [f for f in FEATURES if f in profile.features and
+             (profile.feature_provenance or {}).get(f) in {"explicit", "inferred", "learned", "legacy"}]
+    shared = [feature for feature in known if feature in friend_features]
     if not shared:
         return {
             "dish_id": dish.id,
@@ -870,10 +572,10 @@ def taste_transfer_comparison(
     }
     similarity = round(100 - sum(differences.values()) * 10 / len(differences))
     dish_distances = [
-        abs(int(profile.features.get(feature, 5)) - int(dish.attributes.get(feature, 5)))
-        for feature in FEATURES
+        abs(profile.features[feature] - value) for feature in known
+        if (value := _numeric_attribute(dish, feature)) is not None
     ]
-    estimated_match = round(100 - sum(dish_distances) * 10 / len(dish_distances))
+    estimated_match = round(100 - sum(dish_distances) * 10 / len(dish_distances)) if dish_distances else None
     feature_details = [
         {
             "feature": feature,
@@ -888,7 +590,7 @@ def taste_transfer_comparison(
         "dish_name": dish.name,
         "friend_rating": friend_rating,
         "similarity_percent": max(0, min(100, similarity)),
-        "estimated_you_match_percent": max(0, min(100, estimated_match)),
+        "estimated_you_match_percent": estimated_match,
         "shared_features": [item for item in feature_details if item["difference"] <= 2],
         "different_features": [item for item in feature_details if item["difference"] > 2],
         "confidence_label": "heuristic estimate, not a calibrated prediction",

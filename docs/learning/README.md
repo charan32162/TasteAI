@@ -4,7 +4,7 @@ A user who rates a rice dish highly may like another rice dish without rating it
 
 ## Features and fitting
 
-Each dish becomes a sparse unit vector. Cuisine has weight 1.2, listed ingredients 1 each, category 0.9, taste tags 0.7, meal type 0.6 and the spice bucket 1. Explicit spice settings remove that bucket from the learned component. Unit normalization makes the dot product between two dish vectors a cosine similarity. The fitted coefficient vector represents a single user's estimated preferences.
+Each dish becomes a sparse unit vector. Cuisine has weight 1.2, listed ingredients 1 each, category 0.9, taste tags 0.7, meal type 0.6 and the spice bucket 1. Runtime omits the spice bucket when the profile already has spice provenance, including a mixed signal. Unit normalization makes the dot product between two dish vectors a cosine similarity. The fitted coefficient vector represents a single user's estimated preferences.
 
 For labeled items, minimize the sum of squared residuals weighted by 2 raised to minus age in days divided by 60, plus the squared Euclidean norm of the coefficient vector. The deterministic implementation takes 24 full-batch gradient steps from zero with step size 1 / (1 + sum of observation weights) on the half-scaled objective. Regularization shrinks sparse and old signals. There is no fitted intercept. Training uses up to 128 distinct dishes with recent feedback and skips weights below 0.001.
 
@@ -13,11 +13,13 @@ For labeled items, minimize the sum of squared residuals weighted by 2 raised to
 | Five or four stars | Targets +1 or +0.5 |
 | One or two stars | Targets −1 or −0.5 |
 | Three stars | Clears the current signal for that dish |
-| Save | Weak positive target +0.35 |
+| Save | New bookmarks do not train the model. Legacy saves without learning context retain their original +0.35 signal. |
 | Reject | Negative target −1 |
 | Tried without rating | No training label |
 | Remove a feedback event | Refit from remaining events. An older label for that dish may become active again |
-| Reset soft profile settings | History still contributes until removed |
+| Reset soft profile settings | Existing events stay visible and stop contributing to learning. |
+
+Runtime uses event-time dish snapshots when available and the complete catalog as a fallback. Only eligible candidates can receive an adjustment. Dishes with a direct history score skip the additional model adjustment. The experiment below uses a fixed, disjoint test set.
 
 The latest eligible label per dish wins. Unrated attempts do not overwrite it. The ranker receives a bounded adjustment of up to 12 points, with confidence ramping up over four examples. Higher exploration reduces the adjustment. Different and surprise modes halve it again before the existing cuisine-diversity pass. When data is absent, the base score is unchanged. The trace reports the base score, example count, model version and applied adjustment. Non-zero changes explain the strongest contributing feature on the candidate. Event notes and identifiers are excluded from training features and model output.
 

@@ -28,6 +28,7 @@ def discover_restaurants(
     request: RestaurantDiscoveryRequest,
     *,
     profile: TasteProfile | None = None,
+    blocked_by_memory: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     location, places, request_sent = _discover_places(provider, request)
@@ -78,6 +79,7 @@ def discover_restaurants(
             db,
             request.food_query,
             profile=profile,
+            blocked_by_memory=blocked_by_memory,
             budget_max=request.budget_max,
             limit=50,
             restaurant_identity_ids=identity_ids,

@@ -2,6 +2,7 @@
 import math
 from collections import defaultdict
 from datetime import timezone
+from types import SimpleNamespace
 
 HALF_LIFE_DAYS = 60
 MAX_EXAMPLES = 128
@@ -29,6 +30,8 @@ def vector(dish, include_spice=True):
 
 
 def feedback_target(event):
+    if not (event.learning_context or {}).get("enabled", True):
+        return None
     if event.kind == "reject":
         return -1.
     if event.rating in (1, 2, 3, 4, 5):
@@ -47,7 +50,11 @@ def fit(dishes, user_id, events, now, include_spice=True):
     by_id = {dish.id: dish for dish in dishes}
     latest = {}
     for event in events:
-        if event.user_id != user_id or event.dish_id not in by_id or not event.created_at:
+        if event.user_id != user_id or not event.created_at:
+            continue
+        snapshot = (event.learning_context or {}).get("dish")
+        source = SimpleNamespace(**snapshot) if snapshot else by_id.get(event.dish_id)
+        if source is None:
             continue
         target = feedback_target(event)
         if target is None:
@@ -55,14 +62,14 @@ def fit(dishes, user_id, events, now, include_spice=True):
         stamp = (_utc(event.created_at), event.id or 0)
         previous = latest.get(event.dish_id)
         if previous is None or stamp > previous[0]:
-            latest[event.dish_id] = stamp, target
+            latest[event.dish_id] = stamp, target, source
     examples = []
     recent = sorted(latest.items(), key=lambda item: (item[1][0], item[0]), reverse=True)
-    for dish_id, ((date, _), target) in recent[:MAX_EXAMPLES]:
+    for dish_id, ((date, _), target, source) in recent[:MAX_EXAMPLES]:
         age = max(0., (_utc(now) - date).total_seconds() / 86400)
         weight = 2 ** (-age / HALF_LIFE_DAYS)
         if weight >= .001 and target:
-            examples.append((vector(by_id[dish_id], include_spice), target, weight))
+            examples.append((vector(source, include_spice), target, weight))
     if not examples:
         return {}, 0
     # Unit rows bound the Hessian norm by regularization + total observation weight.
@@ -78,12 +85,13 @@ def fit(dishes, user_id, events, now, include_spice=True):
     return coefficients, len(examples)
 
 
-def personalize(result, dishes, profile, events, now, exploration, mode):
+def personalize(result, dishes, profile, events, now, exploration, mode, *, learning_dishes=None):
     """Adjust only the caller's already-eligible rows. Never expand the candidate set."""
     if not result or not events:
         return
-    include_spice = (profile.feature_provenance or {}).get("spice") != "explicit"
-    weights, count = fit(dishes, profile.user_id, events, now, include_spice)
+    include_spice = not (profile.feature_provenance or {}).get("spice")
+    history = learning_dishes if learning_dishes is not None else dishes
+    weights, count = fit(history, profile.user_id, events, now, include_spice)
     if not weights:
         return
     strength = min(1., count / 4) * (1 - .5 * min(1., max(0., exploration)))
@@ -92,7 +100,7 @@ def personalize(result, dishes, profile, events, now, exploration, mode):
     by_id = {dish.id: dish for dish in dishes}
     for item in result:
         dish = by_id.get(item["dish_id"])
-        if dish is None:
+        if dish is None or item.get("components", {}).get("history") is not None:
             continue
         fields = vector(dish, include_spice)
         contributions = {key: weights.get(key, 0.) * value for key, value in fields.items()}

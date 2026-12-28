@@ -98,7 +98,10 @@ def _constraint_checks(
         checks.append(not results)
     for item in results:
         if intent.get("budget_max") is not None:
-            checks.append(item.get("price_inr") is not None and item["price_inr"] <= intent["budget_max"])
+            price = item.get("price_inr")
+            checks.append(price is not None and (
+                price <= intent["budget_max"] if intent["budget_max_inclusive"] else price < intent["budget_max"]
+            ))
         if intent.get("protein"):
             proteins = {str(item.get("attributes", {}).get("protein", "")).lower()}
             proteins.update(str(ingredient).lower() for ingredient in item.get("ingredients", []))

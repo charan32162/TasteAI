@@ -8,6 +8,8 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    Index,
+    true,
     JSON,
     Numeric,
     String,
@@ -40,6 +42,8 @@ class TasteProfile(Base):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     features: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    learning_base: Mapped[dict | None] = mapped_column(JSON)
     feature_provenance: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     preferred_cuisines: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     liked_ingredients: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
@@ -409,6 +413,10 @@ class EvidenceChunk(Base):
 
 class FoodEvent(Base):
     __tablename__ = "food_events"
+    __table_args__ = (Index("uq_feedback_request", "user_id", "request_key", unique=True),)
+
+    learning_context: Mapped[dict | None] = mapped_column(JSON)
+    request_key: Mapped[str | None] = mapped_column(String(80))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -436,3 +444,12 @@ class FoodMemory(Base):
     permanence: Mapped[str] = mapped_column(String(20), nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    @property
+    def expiry_utc(self) -> datetime | None:
+        # SQLite reloads our UTC timestamp without tzinfo. PostgreSQL keeps an offset.
+        if self.expires_at is None:
+            return None
+        if self.expires_at.tzinfo is None:
+            return self.expires_at.replace(tzinfo=timezone.utc)
+        return self.expires_at.astimezone(timezone.utc)

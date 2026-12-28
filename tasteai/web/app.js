@@ -25,6 +25,14 @@ const FEATURE_LABELS = {
   crunch: "Crunch", texture: "Texture", portion_size: "Portion size",
   price_sensitivity: "Price sensitivity", adventure: "Adventurousness"
 };
+function priceSource(item) {
+  return ({
+    synthetic: "Fictional menu", user_provided: "User-provided menu photo",
+    verified_observation: "Verified menu price", menu_observation: "Listed menu price",
+    estimate: "Estimated price", unknown: "Price unknown"
+  })[item.price_source] || "Unverified price";
+}
+
 const FEATURE_DEFAULTS = { spice: 4, sweet: 5, sour: 5, salty: 5, richness: 5, oiliness: 5, smokiness: 5, crunch: 5, texture: 5, portion_size: 5, price_sensitivity: 6, adventure: 4 };
 
 async function api(path, options = {}) {
@@ -106,6 +114,10 @@ function activeBudget() {
   return Number.isInteger(value) && value > 0 ? value : null;
 }
 
+function localTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 function requestBody(query = $("#search-input").value) {
   return {
     query,
@@ -121,11 +133,8 @@ function requestBody(query = $("#search-input").value) {
 }
 
 function renderCard(item, interactive = signedIn(), bestMatch = false, saved = false) {
-  const score = Number.isFinite(item.match_percent) ? `
-    <div class="match-score"><span>${escapeHtml(item.confidence_label || "taste estimate")}</span><strong>${item.match_percent}<small>%</small></strong></div>
-    <div class="score-track"><span style="width:${Math.max(0, Math.min(100, item.match_percent))}%"></span></div>
-    <div class="score-labels"><span>Taste fit</span><strong>${item.components?.taste ?? "—"}</strong><span>Intent fit</span><strong>${item.components?.intent ?? "—"}</strong></div>
-  ` : "";
+  const scope = item.evidence ? `Approved menu entry · ${priceSource(item)}` :
+    item.eligibility_scope === "synthetic_tags" ? "Fictional menu · sample price and ingredient tags" : priceSource(item);
   const attributeTags = ["spice", "crunch", "portion_size"].filter((feature) => Number.isFinite(item.attributes?.[feature])).map((feature) => `
     <span class="attribute-tag">${escapeHtml(feature === "portion_size" ? "portion" : feature)} ${escapeHtml(item.attributes[feature])}/10</span>
   `).join("");
@@ -159,9 +168,9 @@ function renderCard(item, interactive = signedIn(), bestMatch = false, saved = f
         <progress value="${item.pantry.coverage}" max="100" aria-label="Ingredient coverage"></progress>
         <p>Have · ${escapeHtml(item.pantry.available.join(", "))}</p>
         <p>Missing · ${escapeHtml(item.pantry.missing.join(", ") || "No other tags listed")}</p></div>` : ""}
-      ${item.similarity ? `<p class="session-note">Similar to ${escapeHtml(item.similarity.reference)} · ${Math.round(100*item.similarity.score)}% similarity
+      ${item.similarity ? `<p class="session-note">Similar to ${escapeHtml(item.similarity.reference)}
         ${item.similarity.shared.length ? " · Both list " + escapeHtml(item.similarity.shared.join(", ")) : ""}</p>` : ""}
-      ${score}
+      <p class="session-note">${scope}</p>
       ${item.explanation?.summary ? `<p class="explanation-summary"><strong>Why this for you:</strong> ${escapeHtml(item.explanation.summary)}</p>` : ""}
       ${item.why?.length ? `<ul class="why-list">${item.why.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>` : ""}
       <details class="dish-detail"><summary>Ingredients &amp; safety</summary>
@@ -242,7 +251,7 @@ async function discover(query = "", scrollToResults = true) {
     }
     if (version !== state.searchVersion) return;
     const unsupported = result.intent.unsupported_constraints?.length > 0;
-    const clarification = unsupported
+    const clarification = unsupported && !result.clarification
       ? `The demo menu can't verify ${result.intent.unsupported_constraints.join(", ")}. No options are shown for safety.`
       : result.clarification;
     renderPipeline(result.pipeline);
@@ -250,7 +259,14 @@ async function discover(query = "", scrollToResults = true) {
     state.ceiling = intent.budget_max;
     const tags = [intent.south_indian && "South Indian", intent.vegan ? "Vegan" : intent.vegetarian ? "Vegetarian" : intent.non_vegetarian ? "Non-vegetarian" : "",
       intent.budget_min != null ? "From ₹" + intent.budget_min : "",
-      intent.budget_max != null ? "Up to ₹" + intent.budget_max : "",
+      intent.budget_max != null ? (intent.budget_max_inclusive ? "Up to ₹" : "Under ₹") + intent.budget_max : "",
+      intent.budget_target && "Around ₹" + intent.budget_target,
+      intent.budget_scope === "person" && "Per person",
+      intent.reference_dish && "Reference · " + intent.reference_dish,
+      ...(intent.preparation_restrictions || []).map(rule => ({
+        no_deep_frying: "No deep frying", no_frying: "No frying", steamed: "Steamed only",
+        baked: "Baked only", grilled: "Grilled only"
+      })[rule]),
       intent.spice_level && intent.spice_level + " spice",
       body.cuisine, (body.meal || intent.meal_type)?.replaceAll("_", " "),
       ...new Set([...intent.avoid, ...intent.exclude_proteins].map(x => "No " + x)),
@@ -269,7 +285,7 @@ async function discover(query = "", scrollToResults = true) {
     renderRecommendations(ranked, clarification, scrollToResults);
     $("#search-message").textContent = result.guest_mode
       ? "Guest discovery · search and compare without an account. Sign in only to save or build a persistent Taste Twin."
-      : "Personalized with your saved Taste DNA and food history.";
+      : "Your active rules apply. Review learning and saved preferences in Taste DNA.";
     if (!query) $("#search-message").textContent = `Showing demo menu matches. ${$("#search-message").textContent}`;
   } catch (error) {
     if (version !== state.searchVersion) return;
@@ -411,21 +427,26 @@ function geolocationError(error) {
 
 async function loadTasteProfile() {
   const profile = await api("/api/v1/users/me/taste-profile");
+  $("#learning-enabled").checked = profile.learning_enabled;
   const form = $("#taste-form");
   form.innerHTML = Object.entries(FEATURE_LABELS).map(([key, label]) => `
-    <label class="taste-slider"><span>${label}<strong id="value-${key}">${profile.features[key] ?? FEATURE_DEFAULTS[key]}</strong></span>
-      <input type="range" min="0" max="10" value="${profile.features[key] ?? FEATURE_DEFAULTS[key]}" data-feature="${key}" data-edited="false" aria-label="${label}" />
+    <label class="taste-slider"><span>${label}<strong id="value-${key}">${knownLevel(profile, key)}</strong></span>
+      <input type="range" min="0" max="10" value="${profile.features[key] ?? FEATURE_DEFAULTS[key]}" data-feature="${key}" data-edited="false" aria-label="${label}" aria-valuetext="${knownLevel(profile, key)}" />
       <small class="taste-source" data-feature-source="${key}">${featureProvenanceLabel(profile.feature_provenance?.[key])}</small>
       <span class="slider-ends"><span>Not much</span><span>A lot</span></span>
     </label>`).join("");
   form.querySelectorAll("[data-feature]").forEach((input) => input.addEventListener("input", () => {
     $(`#value-${input.dataset.feature}`).textContent = input.value;
     input.dataset.edited = "true";
+    input.setAttribute("aria-valuetext", input.value);
   }));
   $("#cuisines-input").value = profile.preferred_cuisines.join(", ");
   $("#liked-input").value = profile.liked_ingredients.join(", ");
   $("#disliked-input").value = profile.disliked_ingredients.join(", ");
   $("#diet-input").value = profile.dietary_restrictions.join(", ");
+  for (const id of ["cuisines-input", "liked-input", "disliked-input", "diet-input"]) {
+    $("#" + id).defaultValue = $("#" + id).value;
+  }
   $("#taste-message").textContent = "";
   await loadMemories();
 }
@@ -434,11 +455,18 @@ function splitList(value) {
   return value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 30);
 }
 
+function knownLevel(profile, key) {
+  const source = profile.feature_provenance?.[key];
+  return source && source !== "mixed" ? profile.features[key] ?? "Unknown" : "Unknown";
+}
+
 function featureProvenanceLabel(source) {
+  if (source === "learned") return "Adjusted by feedback";
+  if (source === "mixed") return "Conflicting feedback · choose a level";
   if (source === "explicit") return "Set by you";
   if (source === "inferred") return "Learned from your ratings";
   if (source === "legacy") return "Existing preference, source unknown";
-  return "Default; not yet learned";
+  return "No preference recorded";
 }
 
 async function saveTasteProfile() {
@@ -446,21 +474,16 @@ async function saveTasteProfile() {
   $("#taste-form").querySelectorAll("[data-feature]").forEach((input) => {
     if (input.dataset.edited === "true") features[input.dataset.feature] = Number(input.value);
   });
-  const saved = await api("/api/v1/users/me/taste-profile", {
-    method: "PATCH",
-    body: JSON.stringify({
-      features,
-      preferred_cuisines: splitList($("#cuisines-input").value),
-      liked_ingredients: splitList($("#liked-input").value),
-      disliked_ingredients: splitList($("#disliked-input").value),
-      dietary_restrictions: splitList($("#diet-input").value)
-    })
-  });
-  $("#taste-form").querySelectorAll("[data-feature]").forEach((input) => {
-    input.dataset.edited = "false";
-    const source = saved.feature_provenance?.[input.dataset.feature];
-    $(`[data-feature-source="${input.dataset.feature}"]`).textContent = featureProvenanceLabel(source);
-  });
+  const changes = {features};
+  for (const [id, field] of Object.entries({
+    "cuisines-input": "preferred_cuisines", "liked-input": "liked_ingredients",
+    "disliked-input": "disliked_ingredients", "diet-input": "dietary_restrictions"
+  })) {
+    const input = $("#" + id);
+    if (input.value !== input.defaultValue) changes[field] = splitList(input.value);
+  }
+  await api("/api/v1/users/me/taste-profile", {method: "PATCH", body: JSON.stringify(changes)});
+  await loadTasteProfile();
   $("#taste-message").textContent = "Your Taste DNA is up to date.";
   toast("Your taste profile is saved.");
   await discover(state.lastQuery, false);
@@ -469,7 +492,7 @@ async function saveTasteProfile() {
 async function loadMemories() {
   const memories = await api("/api/v1/food-memory");
   $("#memories-list").innerHTML = memories.length ? memories.map((memory) => `
-    <article class="memory-row"><span class="memory-kind">${escapeHtml(memory.permanence)}</span><div><strong>${escapeHtml(memory.subject)}</strong><p>${escapeHtml(memory.detail)}</p></div><button class="icon-action" data-delete-memory="${memory.id}" aria-label="Forget this"><span aria-hidden="true">×</span></button></article>
+    <article class="memory-row"><span class="memory-kind">${memory.active ? escapeHtml(memory.permanence) : "Expired"}</span><div><strong>${escapeHtml(memory.subject)}</strong><p>${escapeHtml(memory.detail)}</p></div><button class="icon-action" data-delete-memory="${memory.id}" aria-label="Forget this"><span aria-hidden="true">×</span></button></article>
   `).join("") : `<p class="muted-copy">No food memories yet. Tell us what to keep in mind.</p>`;
 }
 
@@ -481,7 +504,7 @@ async function loadSaved() {
 async function loadHistory() {
   const events = await api("/api/v1/food/history");
   $("#history-list").innerHTML = events.length ? events.map((event) => `
-    <article class="history-row"><div class="history-mark">${event.action === "save" ? "♡" : event.action === "reject" ? "×" : "✳"}</div><div><strong>${escapeHtml(event.dish_name)}</strong><p>${escapeHtml(event.action)}${event.rating ? ` · rated ${event.rating}/5` : ""}${event.note ? ` · ${escapeHtml(event.note)}` : ""}</p></div><time>${new Date(event.created_at).toLocaleDateString()}</time><button class="text-button" data-forget-event="${event.id}">Remove</button></article>
+    <article class="history-row"><div class="history-mark">${event.action === "save" ? "♡" : event.action === "reject" ? "×" : "✳"}</div><div><strong>${escapeHtml(event.dish_name)}</strong><p>${escapeHtml(event.action)}${event.rating ? ` · rated ${event.rating}/5` : ""}${event.note ? ` · ${escapeHtml(event.note)}` : ""}</p></div><time>${new Date(event.created_at).toLocaleDateString()}</time>${event.rating && event.action === "tried" ? `<button class="text-button" data-edit-rating="${event.id}">Correct rating</button>` : ""}<button class="text-button" data-forget-event="${event.id}">Remove</button></article>
   `).join("") : `<div class="empty-result"><span>↺</span><h3>Your food story starts here.</h3><p>Rate or save a dish to start building your Food Twin.</p></div>`;
 }
 
@@ -507,9 +530,9 @@ function renderGroupRecommendations(result) {
   }
   target.innerHTML = `<div class="group-results-heading"><h2>Possible group tables</h2><p>${escapeHtml(result.scoring_note)} ${escapeHtml(result.dietary_note)}</p></div>
     <div class="group-cards">${result.recommendations.map((item) => `
-      <article class="group-card"><div class="group-card-heading"><div><span class="eyebrow">${escapeHtml(item.source_label)}</span><h3>${escapeHtml(item.restaurant)}</h3></div><strong>${escapeHtml(item.match_percent)}<small>%</small></strong></div>
+      <article class="group-card"><div class="group-card-heading"><div><span class="eyebrow">${escapeHtml(item.source_label)}</span><h3>${escapeHtml(item.restaurant)}</h3></div></div>
       <p class="form-note">${escapeHtml(item.confidence_label)} · one listed dish per attendee</p>
-      ${item.menu_options.map((option) => `<div class="group-pick"><span><strong>${escapeHtml(option.attendee)}</strong><small>${escapeHtml(option.dish_name)} · ₹${escapeHtml(option.price_inr)}</small></span><strong>${escapeHtml(option.match_percent)}%</strong></div>`).join("")}</article>
+      ${item.menu_options.map((option) => `<div class="group-pick"><span><strong>${escapeHtml(option.attendee)}</strong><small>${escapeHtml(option.dish_name)} · ₹${escapeHtml(option.price_inr)}</small></span></div>`).join("")}</article>
     `).join("")}</div>`;
 }
 
@@ -562,8 +585,9 @@ $("#transfer-form").addEventListener("submit", async (event) => {
   try {
     const friendFeatures = {};
     document.querySelectorAll("[data-friend-feature]").forEach((input) => {
-      friendFeatures[input.dataset.friendFeature] = Number(input.value);
+      if (input.value !== "") friendFeatures[input.dataset.friendFeature] = Number(input.value);
     });
+    if (!Object.keys(friendFeatures).length) throw new Error("Enter at least one shared taste level.");
     const result = await api("/api/v1/food/taste-transfer", {
       method: "POST",
       body: JSON.stringify({
@@ -577,7 +601,7 @@ $("#transfer-form").addEventListener("submit", async (event) => {
     const different = result.different_features.map((item) => `${escapeHtml(FEATURE_LABELS[item.feature] || item.feature)} (${escapeHtml(item.your_level)} vs ${escapeHtml(item.friend_level)})`).join(", ") || "None in the entered dimensions";
     $("#transfer-result").innerHTML = `<article class="transfer-card"><span class="eyebrow">${escapeHtml(result.source_label)}</span><h2>${escapeHtml(result.dish_name)}</h2>
       <p>Your friend-reported rating: <strong>${escapeHtml(result.friend_rating)}/5</strong></p>
-      <div class="transfer-stats"><span>Shared taste fit <strong>${escapeHtml(result.similarity_percent)}%</strong></span><span>Estimated fit for you <strong>${escapeHtml(result.estimated_you_match_percent)}%</strong></span></div>
+      ${result.similarity_percent == null ? "<p>No shared taste levels yet. Set a preference in Taste DNA to compare.</p>" : ""}
       <p><strong>Similar:</strong> ${shared}</p><p><strong>Different:</strong> ${different}</p>
       <p class="form-note">${escapeHtml(result.confidence_label)}. ${escapeHtml(result.friend_rating_note)} ${escapeHtml(result.privacy_note)}</p></article>`;
   } catch (error) {
@@ -826,15 +850,23 @@ $("#results-shell").addEventListener("click", async (event) => {
   button.disabled = true;
   try {
     const payload = { action: button.dataset.action };
+    if (globalThis.crypto?.randomUUID) {
+      button.dataset.requestKey ||= crypto.randomUUID();
+      payload.request_key = button.dataset.requestKey;
+    }
     if (button.dataset.evidenceId) payload.evidence_id = Number(button.dataset.evidenceId);
     else payload.dish_id = button.dataset.id;
     if (payload.action === "tried") {
       const rating = Number(prompt("How did you like it? Rate from 1 to 5.", "4"));
       if (Number.isInteger(rating) && rating >= 1 && rating <= 5) payload.rating = rating;
-      else payload.action = "tried";
+      else {
+        button.disabled = false;
+        return;
+      }
     }
-    await api("/api/v1/food/feedback", { method: "POST", body: JSON.stringify(payload) });
-    toast(payload.action === "save" ? "Saved to your food list." : payload.action === "reject" ? "Got it. We'll show this less often." : "Thanks — your Taste Twin learned from that.");
+    const recorded = await api("/api/v1/food/feedback", { method: "POST", body: JSON.stringify(payload) });
+    toast(payload.action === "save" ? "Saved to My Food." :
+      recorded.learning === "paused" ? "Activity recorded. Learning is paused." : "Feedback recorded.");
     await discover(state.lastQuery);
   } catch (error) {
     button.disabled = false;
@@ -848,10 +880,11 @@ $("#memory-form").addEventListener("submit", async (event) => {
   try {
     await api("/api/v1/food-memory", {
       method: "POST",
-      body: JSON.stringify({ text: $("#memory-input").value, permanence: "explicit" })
+      body: JSON.stringify({ text: $("#memory-input").value, permanence: "explicit", time_zone: localTimeZone() })
     });
     $("#memory-input").value = "";
     await loadMemories();
+    await discover(state.lastQuery, false);
     toast("Your food memory is saved.");
   } catch (error) { toast(error.message); }
 });
@@ -861,6 +894,7 @@ $("#memories-list").addEventListener("click", async (event) => {
   try {
     await api(`/api/v1/food-memory/${button.dataset.deleteMemory}`, { method: "DELETE" });
     await loadMemories();
+    await discover(state.lastQuery, false);
     toast("Food memory removed.");
   } catch (error) { toast(error.message); }
 });
@@ -908,8 +942,8 @@ $("#compare-open").addEventListener("click", () => {
     ["Budget", d => d.price_inr == null || !state.ceiling ? null : "₹" + (state.ceiling - d.price_inr) + " remaining"],
     ["In pantry", d => d.pantry && d.pantry.coverage + "% of tags"],
     ["Price", d => d.price_inr == null ? null : "₹" + d.price_inr],
+    ["Price source", priceSource],
     ["Diet", d => typeof d.vegetarian !== "boolean" ? null : d.vegetarian ? "Vegetarian" : "Non-vegetarian"],
-    ["Match", d => d.match_percent == null ? null : d.match_percent + "%"],
     ["Spice / 10", d => d.attributes?.spice],
     ["Crunch / 10", d => d.attributes?.crunch],
     ["Portion / 10", d => d.attributes?.portion_size],
@@ -957,7 +991,7 @@ $("#restart").addEventListener("click", () => {
   $("#search-input").focus();
 });
 
-$("#refine").addEventListener("submit", event => {
+$("#refine").addEventListener("submit", async event => {
   event.preventDefault();
   let follow = $("#refinement").value.trim();
   const best = state.recommendations[0];
@@ -971,9 +1005,18 @@ $("#refine").addEventListener("submit", event => {
       $("#refine-note").textContent = "What maximum price should I use? Enter a budget above.";
       return;
     }
-    follow += ", under ₹" + (best.price_inr - 1);
+    follow += ", under ₹" + best.price_inr;
   }
   if (/^forget my previous preference[.!]?$/i.test(follow)) {
+    if (signedIn()) {
+      if (!confirm("Remove your most recent conversation preference and clear the current search?")) return;
+      try {
+        const result = await api("/api/v1/agent/chat", {
+          method: "POST", body: JSON.stringify({query: follow})
+        });
+        toast(result.message);
+      } catch (error) { toast(error.message); return; }
+    }
     state.similar = null;
     $("#search-input").value = "";
     return discover("");
@@ -1010,7 +1053,7 @@ $("#saved-list").addEventListener("click", async event => {
 });
 
 $("#reset-taste").addEventListener("click", async () => {
-  if (!confirm("Reset taste scores, cuisines and liked or disliked ingredients? Dietary restrictions, memories and activity will stay.")) return;
+  if (!confirm("Reset taste levels, cuisines and likes? Existing activity will stop shaping suggestions. Dietary rules, exclusions, memories and activity will stay.")) return;
   try {
     await api("/api/v1/users/me/taste-profile", {method: "DELETE"});
     await loadTasteProfile();
@@ -1027,7 +1070,7 @@ refreshRagStatus();
 discover("", false);
 
 $("#clear-conversations").addEventListener("click", async () => {
-  if (!confirm("Delete all conversation memories? Explicit food memories will stay.")) return;
+  if (!confirm("Delete conversation memories? Entries added through the memory form will stay.")) return;
   try {
     await api("/api/v1/agent/history", {method: "DELETE"});
     await loadMemories();
@@ -1051,10 +1094,11 @@ $("#ask-assistant").addEventListener("click", async event => {
   output.textContent = "Checking approved menu evidence…";
   try {
     const data = await api("/api/v1/agent/chat", {
-      method: "POST", body: JSON.stringify(requestBody(state.lastQuery))
+      method: "POST", body: JSON.stringify({...requestBody(state.lastQuery), time_zone: localTimeZone()})
     });
     if (version !== state.searchVersion) return;
     const evidence = data.grounded_menu_evidence;
+    if (!evidence) { output.textContent = data.message; return; }
     output.textContent = [evidence.answer,
       ...evidence.citations.map(c => "Evidence " + c.evidence_id),
       data.memory_recorded ? "Preference saved in food memory." : ""
@@ -1104,11 +1148,49 @@ api("/api/v1/food/facets").then(data => {
 }).catch(() => { $("#cuisine").disabled = true; });
 
 $("#history-list").addEventListener("click", async event => {
+  const correction = event.target.closest("[data-edit-rating]")?.dataset.editRating;
+  if (correction) {
+    const rating = Number(prompt("Correct your rating, from 1 to 5"));
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return;
+    try {
+      await api("/api/v1/food/history/" + encodeURIComponent(correction), {
+        method: "PATCH", body: JSON.stringify({rating})
+      });
+      await loadHistory();
+      await discover(state.lastQuery, false);
+    } catch (error) { toast(error.message); }
+    return;
+  }
   const id = event.target.closest("[data-forget-event]")?.dataset.forgetEvent;
-  if (!id || !confirm("Remove this event from ranking history? Taste sliders and memories are managed separately.")) return;
+  if (!id || !confirm("Remove this activity and recompute its learned effects? Your explicit settings will stay.")) return;
   try {
     await api("/api/v1/food/history/" + encodeURIComponent(id), {method:"DELETE"});
     await loadHistory();
     await discover(state.lastQuery, false);
+  } catch (error) { toast(error.message); }
+});
+
+$("#learning-enabled").addEventListener("change", async event => {
+  const input = event.currentTarget;
+  input.disabled = true;
+  try {
+    const result = await api("/api/v1/users/me/taste-profile", {
+      method: "PATCH", body: JSON.stringify({learning_enabled: input.checked})
+    });
+    input.checked = result.learning_enabled;
+    toast(input.checked ? "Learning resumed for new feedback." : "Learning paused. Existing preferences stay active.");
+  } catch (error) {
+    input.checked = !input.checked;
+    toast(error.message);
+  } finally { input.disabled = false; }
+});
+
+$("#clear-activity").addEventListener("click", async () => {
+  if (!confirm("Delete meal and feedback history and recompute preferences? Bookmarks and explicit rules stay.")) return;
+  try {
+    await api("/api/v1/food/history", {method: "DELETE"});
+    await loadHistory();
+    await discover(state.lastQuery, false);
+    toast("Activity deleted.");
   } catch (error) { toast(error.message); }
 });

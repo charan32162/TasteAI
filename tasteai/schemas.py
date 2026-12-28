@@ -1,6 +1,20 @@
 from decimal import Decimal
+from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _known_zone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("Use an IANA time zone such as Asia/Kolkata.") from exc
+    return value
+
+
+TimeZoneName = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(_known_zone)]
+
 
 FEATURE_NAMES = {
     "spice", "sweet", "sour", "salty", "richness", "oiliness", "smokiness",
@@ -41,6 +55,7 @@ class LoginRequest(BaseModel):
 
 
 class TasteProfileUpdate(BaseModel):
+    learning_enabled: bool | None = Field(default=None, strict=True)
     features: dict[str, int] | None = None
     preferred_cuisines: list[str] | None = None
     liked_ingredients: list[str] | None = None
@@ -60,8 +75,9 @@ class TasteProfileUpdate(BaseModel):
 
 
 class FoodSearchRequest(BaseModel):
+    time_zone: TimeZoneName | None = None
     query: str = Field(default="", max_length=500)
-    budget_max: int | None = Field(default=None, ge=1, le=100000)
+    budget_max: int | None = Field(default=None, ge=1, le=100000, strict=True)
     exploration: float = Field(default=0.3, ge=0, le=1)
     limit: int = Field(default=10, ge=1, le=50)
     mode: str = Field(default="auto", max_length=20)
@@ -382,11 +398,17 @@ class TasteTransferRequest(BaseModel):
         return value
 
 
+class RatingCorrection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rating: int = Field(ge=1, le=5, strict=True)
+
+
 class FoodFeedbackRequest(BaseModel):
+    request_key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,80}$")
     dish_id: str | None = Field(default=None, min_length=1, max_length=80)
     evidence_id: int | None = Field(default=None, ge=1)
     action: str
-    rating: int | None = Field(default=None, ge=1, le=5)
+    rating: int | None = Field(default=None, ge=1, le=5, strict=True)
     note: str | None = Field(default=None, max_length=1000)
 
     @field_validator("action")
@@ -402,12 +424,20 @@ class FoodFeedbackRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_feedback_target(self):
+        if self.dish_id is not None and self.evidence_id is not None:
+            raise ValueError("Choose a single feedback target.")
+        if self.rating is not None and self.action not in {"like", "dislike", "tried"}:
+            raise ValueError("A rating must describe a dish experience.")
+        if self.rating is not None and ((self.action == "like" and self.rating < 4)
+                                        or (self.action == "dislike" and self.rating > 2)):
+            raise ValueError("Rating contradicts the feedback action.")
         if self.dish_id is None and self.evidence_id is None:
             raise ValueError("Feedback must reference a dish or approved evidence.")
         return self
 
 
 class FoodMemoryRequest(BaseModel):
+    time_zone: TimeZoneName | None = None
     text: str = Field(min_length=2, max_length=500)
     permanence: str = "inferred"
 
