@@ -926,8 +926,8 @@ $("#compare-open").addEventListener("click", () => {
     ["Budget", d => d.price_inr == null || !state.ceiling ? null : "₹" + (state.ceiling - d.price_inr) + " remaining"],
     ["In pantry", d => d.pantry && d.pantry.coverage + "% of tags"],
     ["Price", d => d.price_inr == null ? null : "₹" + d.price_inr],
+    ["Price source", d => d.price_source === "synthetic" ? "Fictional menu" : d.evidence ? "Approved menu" : "Unverified"],
     ["Diet", d => typeof d.vegetarian !== "boolean" ? null : d.vegetarian ? "Vegetarian" : "Non-vegetarian"],
-
     ["Spice / 10", d => d.attributes?.spice],
     ["Crunch / 10", d => d.attributes?.crunch],
     ["Portion / 10", d => d.attributes?.portion_size],

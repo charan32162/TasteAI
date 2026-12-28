@@ -214,6 +214,7 @@
       $("#setup-identity").textContent = state.user.name + " · " + state.user.email;
       renderInsights(profile, history);
       cuisines.value = profile.preferred_cuisines.join(", ");
+      cuisines.defaultValue = cuisines.value;
       markSelections();
       $("#setup-budget").value = $("#budget-input").value;
       $("#setup-avoid").value = profile.disliked_ingredients.join(", ");
@@ -242,6 +243,7 @@
       disliked_ingredients: list($("#setup-avoid").value),
       dietary_restrictions: diet.disabled ? [...otherRestrictions] : [diet.value].filter(Boolean)
     };
+    if (cuisines.value === cuisines.defaultValue) delete preferences.preferred_cuisines;
     if (allergy.checked) preferences.dietary_restrictions.push(allergyFlag);
     if (spice.dataset.edited === "true") preferences.features = {spice: Number(spice.value)};
     if (Object.values(preferences).some(value => Array.isArray(value) && value.length > 30)) {

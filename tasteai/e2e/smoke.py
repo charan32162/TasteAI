@@ -18,6 +18,12 @@ def run():
                 page.locator("[data-compare]").nth(i).check()
             page.click("#compare-open")
             expect(page.locator("#comparison tr")).to_have_count(13)
+            expect(page.locator("#comparison th[scope=row]")).to_have_text([
+                "Dish", "Kitchen", "Cuisine", "Meal", "Budget", "In pantry", "Price", "Price source",
+                "Diet", "Spice / 10", "Crunch / 10", "Portion / 10", "Ingredients",
+            ])
+            expect(page.locator("#comparison tr").filter(has_text="Price source").locator("td")).to_have_text(
+                ["Fictional menu", "Fictional menu"])
             page.keyboard.press("Escape")
             page.click("#compare-clear")
             page.fill("#search-input", "spicy chicken biryani under ₹300")
