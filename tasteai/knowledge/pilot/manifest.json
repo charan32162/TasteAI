@@ -1,0 +1,292 @@
+{
+  "schema_version": "1.0",
+  "release": "1.0.0",
+  "parent": null,
+  "rubric": "sensory_v1",
+  "normalization": "nfc_v1",
+  "scope": "reference_recipes",
+  "families": [
+    {
+      "id": "f01",
+      "name": "65 style"
+    },
+    {
+      "id": "f02",
+      "name": "Dosa"
+    }
+  ],
+  "dishes": [
+    {
+      "id": "d01",
+      "name": "Chicken 65",
+      "family": "f01",
+      "source": "dry",
+      "association": "South Indian appetizer, with multiple regional interpretations"
+    },
+    {
+      "id": "d02",
+      "name": "Gobi 65",
+      "family": "f01",
+      "source": "fried",
+      "association": "Chennai snack context reported for the fried example",
+      "aliases": [
+        {
+          "value": "Cauliflower 65",
+          "language": "en",
+          "source": "eng",
+          "kind": "attested"
+        },
+        {
+          "value": "గోబీ 65",
+          "language": "te",
+          "source": "teg",
+          "kind": "attested"
+        },
+        {
+          "value": "కాలీఫ్లవర్ 65",
+          "language": "te",
+          "source": "teg",
+          "kind": "attested"
+        },
+        {
+          "value": "gobee 65",
+          "language": "te-Latn",
+          "source": "teg",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "d03",
+      "name": "Plain dosa",
+      "family": "f02",
+      "source": "plain",
+      "association": "South Indian breakfast context",
+      "aliases": [
+        {
+          "value": "సాదా దోశ",
+          "language": "te",
+          "source": "plainte",
+          "kind": "attested"
+        },
+        {
+          "value": "sada dosa",
+          "language": "te-Latn",
+          "source": "plainte",
+          "kind": "transliteration"
+        },
+        {
+          "value": "saada dosa",
+          "language": "te-Latn",
+          "source": "plainte",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "d04",
+      "name": "Masala dosa",
+      "family": "f02",
+      "source": "filled",
+      "association": "South Indian breakfast context",
+      "aliases": [
+        {
+          "value": "మసాలా దోశ",
+          "language": "te",
+          "source": "te1",
+          "kind": "attested"
+        },
+        {
+          "value": "masala dosha",
+          "language": "te-Latn",
+          "source": "te1",
+          "kind": "transliteration"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "dry",
+      "credit": "Tanvi Srivastava, Sinfully Spicy",
+      "url": "https://sinfullyspicy.com/chicken-65/",
+      "revision": "2025-03-22",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p01"
+      ]
+    },
+    {
+      "id": "fried",
+      "credit": "Uma Ramanujam, Indian Curry Trail",
+      "url": "https://indiancurrytrail.com/cauliflower-65-gobi-65/",
+      "revision": "2021-03-11",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p02"
+      ]
+    },
+    {
+      "id": "oven",
+      "credit": "Sharmila Kingsly, Cook with Sharmila",
+      "url": "https://happietrio.com/baked-gobi-65-recipe-how-to-prepare/",
+      "revision": "2024-08-24",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p03"
+      ]
+    },
+    {
+      "id": "plain",
+      "credit": "Kushi, Cook with Kushi",
+      "url": "https://www.cookwithkushi.com/indian-dosa-recipe/",
+      "revision": "2023-09-20",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p04",
+        "p05"
+      ]
+    },
+    {
+      "id": "filled",
+      "credit": "Dassana Amit, Dassana’s Veg Recipes",
+      "url": "https://www.vegrecipesofindia.com/masala-dosa-recipe-how-to-make-masala-dosa-recipe/",
+      "revision": "2026-05-14",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p06"
+      ]
+    },
+    {
+      "id": "paste",
+      "credit": "Dassana Amit, Dassana’s Veg Recipes",
+      "url": "https://www.vegrecipesofindia.com/ginger-garlic-paste-recipe/",
+      "revision": "2025-07-03",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "component",
+      "applies_to": [
+        "p02"
+      ]
+    },
+    {
+      "id": "oil",
+      "credit": "Dassana Amit, Dassana’s Veg Recipes",
+      "url": "https://www.vegrecipesofindia.com/batata-vada-potato-bonda-aloo-vada/",
+      "revision": "Oil selection note, accessed edition",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "component",
+      "applies_to": [
+        "p02",
+        "p06"
+      ]
+    },
+    {
+      "id": "teg",
+      "credit": "Vismai Food, Telugu Gobi 65",
+      "url": "https://vismaifood.com/te/gobi-65-cauliflower-65-how-to-make-gobi-65-with-tips",
+      "revision": "Term only, accessed edition",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d02",
+        "cauliflower",
+        "paneer"
+      ]
+    },
+    {
+      "id": "eng",
+      "credit": "Vismai Food, English Gobi 65",
+      "url": "https://vismaifood.com/en/gobi-65-cauliflower-65-how-to-make-gobi-65-with-tips",
+      "revision": "Term only, accessed edition",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d02",
+        "cauliflower",
+        "wheat_flour"
+      ]
+    },
+    {
+      "id": "te1",
+      "credit": "Vismai Food, Telugu Mysore masala dosa",
+      "url": "https://vismaifood.com/te/mysore-masala-dosa-recipe-crispy-masala-dosa-how-make-perfect-mysore-masala-dosa-batter-home",
+      "revision": "Term only, accessed edition",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d04",
+        "rice",
+        "urad",
+        "salt",
+        "fenugreek"
+      ]
+    },
+    {
+      "id": "te2",
+      "credit": "Telugu Wiktionary contributors, milk sense",
+      "url": "https://te.wiktionary.org/wiki/%E0%B0%AA%E0%B0%BE%E0%B0%B2%E0%B1%81",
+      "revision": "Term only, accessed edition",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "milk"
+      ]
+    },
+    {
+      "id": "te3",
+      "credit": "Telugu Wiktionary contributors, ghee entry",
+      "url": "https://te.wiktionary.org/wiki/ghee",
+      "revision": "Term only, accessed edition",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "ghee"
+      ]
+    },
+    {
+      "id": "teg2",
+      "credit": "Wiktionary contributors, Telugu egg entry",
+      "url": "https://en.wiktionary.org/wiki/%E0%B0%97%E0%B1%81%E0%B0%A1%E0%B1%8D%E0%B0%A1%E0%B1%81",
+      "revision": "Term only, accessed edition",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "egg"
+      ]
+    },
+    {
+      "id": "plainte",
+      "credit": "TV9 Telugu, dosa terminology",
+      "url": "https://tv9telugu.com/trending/this-masala-dosa-costs-rs-600-know-where-is-the-place-trending-video-on-internet-1148239.html",
+      "revision": "Term only, accessed edition",
+      "accessed": "2026-12-28",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d03"
+      ]
+    }
+  ],
+  "ingredient_count": 56,
+  "preparation_count": 6,
+  "ingredients_sha256": "7d86e39698efe218b68de04e34238634d07c7b4c7513b607b539bebb60c7afa3",
+  "preparations_sha256": "022776562cbc6d0de850cb8baa4fd6c681b36b1ef0bd57474f49d828e3d93a3d"
+}

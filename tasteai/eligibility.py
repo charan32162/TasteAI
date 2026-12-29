@@ -1,11 +1,16 @@
 """Evidence-aware screening shared by discovery and approved menu search."""
+from __future__ import annotations
+
 import math
 import re
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from .budget import price_allowed
 from .food_request import MEAT_PROTEINS, PROTEINS
-from .models import Dish
+
+if TYPE_CHECKING:
+    from .models import Dish
 
 
 def _numeric_attribute(dish: Dish, feature: str) -> float | None:
@@ -104,6 +109,13 @@ MISSING = {"", "unknown", "n/a", "unlisted", "unspecified", "unknown ingredients
 def required_supported(text, required):
     tokens = _catalog_tokens(text)
     for term in required:
+        if " " in term:
+            # Keep compound identities intact, including plant milks. The
+            # separator between two catalog entries is never a word break here.
+            phrase = r"[-\s]+".join(re.escape(word) for word in term.split())
+            if not re.search(rf"\b{phrase}\b", text, re.I):
+                return False
+            continue
         if term == "seafood" and tokens & {"fish", "prawn", "prawns", "shrimp", "crab"}:
             continue
         if term in {"prawns", "shrimp"} and tokens & {"prawn", "prawns", "shrimp", "shrimps"}:
@@ -120,6 +132,17 @@ def title_supported(name, intent):
     target = intent.get("target_dish") or ""
     return not target.endswith(" 65") or bool(re.search(
         rf"\b{re.escape(target.split()[0])}[ -]+65\b", name, re.I))
+
+
+def preparation_supported(attrs, method):
+    """Require coverage of all cooking stages, including any pre-fry."""
+    if attrs.get("preparation_complete") is not True:
+        return False
+    if method == "no_deep_frying":
+        return attrs.get("deep_fried") is False
+    if method == "no_frying":
+        return attrs.get("fried") is False and not attrs.get("deep_fried")
+    return attrs.get(method) is True
 
 
 def eligibility(dish, intent, *, vegetarian, vegan, blocked_terms, blocked_phrases, diagnostics):
@@ -161,15 +184,7 @@ def eligibility(dish, intent, *, vegetarian, vegan, blocked_terms, blocked_phras
         if not required_supported(listed, required):
             return "required_ingredient_unverified"
     for method in intent.get("preparation_restrictions", ()):
-        if attrs.get("preparation_complete") is not True:
-            return "preparation_unverified"
-        if method == "no_deep_frying":
-            supported = attrs.get("deep_fried") is False
-        elif method == "no_frying":
-            supported = attrs.get("fried") is False and not attrs.get("deep_fried")
-        else:
-            supported = attrs.get(method) is True
-        if not supported:
+        if not preparation_supported(attrs, method):
             return "preparation_unverified"
     for feature, direction in intent.get("mandatory_attributes", {}).items():
         value = _numeric_attribute(dish, feature)
