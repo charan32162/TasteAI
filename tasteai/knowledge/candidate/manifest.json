@@ -1,0 +1,214 @@
+{
+  "schema_version": "1.1",
+  "release": "1.1.0",
+  "parent": "1.0.0",
+  "rubric": "sensory_v1",
+  "normalization": "nfc_v1",
+  "scope": "reference_recipes",
+  "families": [
+    {
+      "id": "f03",
+      "name": "Green gram crepes"
+    },
+    {
+      "id": "f04",
+      "name": "Rice and urad fritters"
+    },
+    {
+      "id": "f05",
+      "name": "Mould-cooked batter cakes"
+    }
+  ],
+  "dishes": [
+    {
+      "id": "d05",
+      "name": "Pesarattu",
+      "family": "f03",
+      "source": "attu",
+      "association": "Andhra Pradesh breakfast crepe made here from freshly ground whole green gram",
+      "aliases": [
+        {
+          "value": "పెసరట్టు",
+          "language": "te",
+          "source": "attu_te",
+          "kind": "attested"
+        },
+        {
+          "value": "pesara attu",
+          "language": "te-Latn",
+          "source": "attu_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "d06",
+      "name": "Punugulu",
+      "family": "f04",
+      "source": "punugulu",
+      "association": "Andhra street snack also reported in Telangana. This identity covers the rice and urad example.",
+      "aliases": [
+        {
+          "value": "పునుగులు",
+          "language": "te",
+          "source": "punugulu_te",
+          "kind": "attested"
+        },
+        {
+          "value": "punukulu",
+          "language": "te-Latn",
+          "source": "punukulu",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "d07",
+      "name": "Gunta Ponganalu",
+      "family": "f05",
+      "source": "mould",
+      "association": "Telugu breakfast name with documented Andhra usage. The regional label does not determine the batter.",
+      "aliases": [
+        {
+          "value": "గుంత పొంగనాలు",
+          "language": "te",
+          "source": "mould_te",
+          "kind": "attested"
+        },
+        {
+          "value": "gunta ponganaalu",
+          "language": "te-Latn",
+          "source": "mould_te",
+          "kind": "transliteration"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "attu",
+      "credit": "Dassana Amit, Dassana’s Veg Recipes",
+      "url": "https://www.vegrecipesofindia.com/moong-dal-dosa-pesarattu-a-cripsy-dosa-made-from-moong-dal/",
+      "revision": "2023-07-12",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p07",
+        "p08",
+        "d05"
+      ]
+    },
+    {
+      "id": "pan_oil",
+      "credit": "Nandita Iyer, Saffron Trail",
+      "url": "https://www.saffrontrail.com/pesarattu/",
+      "revision": "2020-06-10, griddle fat options only",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "component",
+      "applies_to": [
+        "p07",
+        "p08"
+      ]
+    },
+    {
+      "id": "attu_te",
+      "credit": "Surya Kala, TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/food/andhra-special-pesarattu-recipe-in-telugu-1528593.html",
+      "revision": "2025-05-05, variant names and whole beans only",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d05",
+        "p07",
+        "p08",
+        "whole_moong",
+        "carrot"
+      ]
+    },
+    {
+      "id": "beans",
+      "credit": "Dassana Amit, Dassana’s Veg Recipes",
+      "url": "https://www.vegrecipesofindia.com/types-of-beans/",
+      "revision": "Entries 12–14 on whole and split forms, accessed edition",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "green_gram",
+        "whole_moong",
+        "split_moong"
+      ]
+    },
+    {
+      "id": "punugulu",
+      "credit": "Swasthi Shreekanth, Swasthi’s Recipes",
+      "url": "https://www.indianhealthyrecipes.com/andhra-special-crispy-punugulu-punukkulu-urad-dal-bonda/",
+      "revision": "2022-08-04",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "d06",
+        "p09"
+      ]
+    },
+    {
+      "id": "punugulu_te",
+      "credit": "Srilakshmi C, TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/no-dal-no-rice-soaking-try-this-easy-vijayawada-style-punugulu-recipe-at-home-1922567.html",
+      "revision": "2026-09-29, name only (instant variant)",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d06"
+      ]
+    },
+    {
+      "id": "punukulu",
+      "credit": "Madhu’s Everyday Indian",
+      "url": "https://www.madhuseverydayindian.com/punugulu-recipe/",
+      "revision": "Alternate spelling in title, accessed edition",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d06"
+      ]
+    },
+    {
+      "id": "mould",
+      "credit": "Samatha J, TV9 Telugu",
+      "url": "https://tv9telugu.com/photo-gallery/gunta-ponganalu-recipe-easy-homemade-breakfast-in-10-mins-1946040.html",
+      "revision": "2026-10-29",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "d07",
+        "p10",
+        "dosa_batter",
+        "carrot"
+      ]
+    },
+    {
+      "id": "mould_te",
+      "credit": "Chai Pakodi Editor, Chai Pakodi",
+      "url": "https://www.chaipakodi.com/2026/11/01/breakfast-recipes-how-to-prepare-gunta-ponganalu/",
+      "revision": "2026-11-01, Andhra association and spelling only",
+      "accessed": "2026-12-29",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d07"
+      ]
+    }
+  ],
+  "ingredient_count": 61,
+  "preparation_count": 10,
+  "ingredients_sha256": "00b9ed56321be007771611a2fe440037713b14ac690da6b9dcf60a2430bf4263",
+  "preparations_sha256": "00e13f48651b46e3383887c6473792163ee148c370e3c958e75d263bf52c1fc7"
+}

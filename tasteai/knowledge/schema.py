@@ -13,7 +13,8 @@ Dimension = Literal["chilli_heat", "sweetness", "tanginess", "saltiness", "exter
 Band = Literal["unknown", "absent", "not_applicable", "neutral", "low", "moderate",
                "high", "very_high", "conflicting"]
 Method = Literal["soaked", "blanched", "marinated", "fermented", "deep_fried", "pan_fried",
-                 "tempered", "baked", "griddled", "steamed", "grilled", "boiled", "sauteed"]
+                 "tempered", "baked", "griddled", "steamed", "grilled", "boiled", "sauteed",
+                 "oiled_mould"]
 Diet = Literal["vegetarian", "vegan", "non_vegetarian", "unknown", "conflicting"]
 
 
@@ -127,11 +128,9 @@ class Price(Record):
         return None
 
 
-class Preparation(Record):
-    id: Key
+class Preparation(Identity):
     revision: Annotated[int, Field(ge=1)]
     dish: Key
-    name: Text
     form: Literal["dry", "coated", "plain", "filled"]
     scope: Text
     serving: Literal["fresh_without_sides", "fresh_with_sides"]
@@ -150,7 +149,7 @@ class Preparation(Record):
 
 
 class Manifest(Record):
-    schema_version: Literal["1.0"]
+    schema_version: Literal["1.0", "1.1"]
     release: Annotated[str, StringConstraints(pattern=r"^1\.\d+\.\d+$")]
     parent: Text | None
     rubric: Literal["sensory_v1"]

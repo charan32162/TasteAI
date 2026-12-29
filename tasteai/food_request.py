@@ -262,6 +262,12 @@ def parse_intent(query: str, budget_max: int | None = None, *,
         ("no_deep_frying", r"\b(?:no|avoid|without|not)\s+deep[- ]fr(?:y|ying|ied)\b"),
         ("no_frying", r"\b(?:no|avoid|without|not)\s+fr(?:y|ying|ied)\b"),
     ):
+        # In offline inspection retain the compound "frying oil" for
+        # exclusion checks as well as the conservative method restriction.
+        if catalog is not None and label == "no_frying" and catalog.ingredient("frying oil"):
+            pattern += r"(?!\s+oil\b)"
+            if re.search(r"\b(?:no|avoid|without|not) frying oil\b", text):
+                methods.add(label)
         text, found = re.subn(pattern, " ", text)
         if found:
             methods.add(label)
@@ -427,6 +433,13 @@ def parse_intent(query: str, budget_max: int | None = None, *,
     if required & excluded or vegetarian and required.intersection((*MEAT_PROTEINS, "egg")):
         contradictions.append("ingredient")
     diet = "vegan" if vegan else "vegetarian" if vegetarian else "non-vegetarian" if non_veg else None
+    dish_text = negative_text
+    if catalog is not None:
+        # A selected compound such as "dosa batter" is one ingredient.
+        # Its first word must not independently constrain the dish title.
+        for term in required:
+            if " " in term and catalog.ingredient(term):
+                dish_text = re.sub(rf"\b{re.escape(term)}\b", " ", dish_text)
     data = {
         "query": query,
         "target_text": target_text,
@@ -447,7 +460,7 @@ def parse_intent(query: str, budget_max: int | None = None, *,
                    if re.search(rf"\b{m}s?\b", negative_text)), None),
         "dish_terms": sorted(set(re.findall(
             r"\b(?:biryani|dosa|idli|pesarattu|paratha|pizza|burger|samosa|pulao|noodles|pasta|vada|upma|poha|uttapam|kheer|rasam|khichdi|roti|naan|tikka|pongal)\b",
-            negative_text.replace("biriyani", "biryani").replace("idly", "idli").replace("dosai", "dosa"),
+            dish_text.replace("biriyani", "biryani").replace("idly", "idli").replace("dosai", "dosa"),
         ))),
         "protein": protein,
         "exclude_proteins": excluded_proteins,

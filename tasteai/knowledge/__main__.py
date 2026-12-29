@@ -12,7 +12,7 @@ from .screen import screen
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=PILOT)
-    parser.add_argument("--show", help="Preparation ID or exact dish name in any indexed language")
+    parser.add_argument("--show", help="Preparation ID or exact indexed dish or variant name")
     parser.add_argument("--check", help="Explain Phase 4 mandatory checks for the selected recipe(s)")
     args = parser.parse_args()
     if args.check and not args.show:
