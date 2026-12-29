@@ -66,10 +66,12 @@ _REFERENCE = re.compile(
     r"|(?:alternative|substitute|replacement) (?:to|for)"
     r"|(?:alternative|version) of|something (?:similar to|like)|similar to|instead of)\s+"
 )
+_AVERSION = r"(?:(?:i am|i'm) )?(?:bored of|tired of|sick of|done with)"
 # Scan for the next instruction instead of consuming the remainder of the
 # request. Keep conjunctions inside names such as 'Fish and Chips'.
 _INSTRUCTION = re.compile(
     r"[\x00,.;:!?—–\n]|\s+-\s+|\b(?:but|however|instead|though|yet|now|please|then|"
+    rf"{_AVERSION}|"
     r"(?:can|could|would) you|i (?:want|need|prefer|would like)|i'd like|give|suggest|find|show|"
     r"recommend|make|keep|retain|preserve|switch|something|must|only|with|without|except|"
     r"no|not|never|avoid|exclude|excluding|skip|hold|remove|don't|do not|"
@@ -138,7 +140,11 @@ def _ingredient(term, proteins):
     return None
 
 
-_REQUIREMENT = re.compile(r"\b(?:must(?:\s+(?:include|contain|have|be|stay))?|with|only)\b")
+# Consume aversions as a unit so they end the preceding list and their
+# internal "with" cannot start a second, positive ingredient requirement.
+_REQUIREMENT = re.compile(
+    rf"\b(?:(?P<aversion>{_AVERSION})|must(?:\s+(?:include|contain|have|be|stay))?|with|only)\b"
+)
 _END_REQUIREMENT = re.compile(
     r"[\x00.;!?—–]|\b(?:without|avoid|no|not|never|don't|do not|but|please|"
     r"keep|retain|preserve|instead|for|suggest|give|show)\b"
@@ -156,6 +162,8 @@ def _requirements(text, proteins):
     required, methods, attributes, unsupported = set(), set(), {}, set()
     markers = list(_REQUIREMENT.finditer(text))
     for index, marker in enumerate(markers):
+        if marker["aversion"]:
+            continue
         cue = marker.group()
         stop = markers[index + 1].start() if index + 1 < len(markers) else len(text)
         end = _END_REQUIREMENT.search(text, marker.end(), stop)
@@ -163,6 +171,12 @@ def _requirements(text, proteins):
         follows = end.group() not in ".;!?" if end else stop < len(text)
         if follows:
             clause = re.sub(r"(?:,\s*)?(?:\band|[,&])$", "", clause).strip()
+        if cue == "only" and not clause:
+            # A trailing modifier can qualify a diet or protein already
+            # handled by its own pass. A bare or unknown "only" still fails.
+            previous = re.search(r"\b([\w-]+)\s*$", text[:marker.start()])
+            if previous and (previous[1] in proteins or previous[1] in _DIET_OR_CUISINE):
+                continue
         ingredients = cue in {"with", "must include", "must contain", "must have"}
         if cue == "with" and clause in {"something new", "something different"}:
             continue
@@ -174,7 +188,10 @@ def _requirements(text, proteins):
                 # These constraints have dedicated fields in FoodIntent.
                 continue
             if cue == "only":
-                # The ordinary protein pass handles the noun in "only grilled chicken".
+                # Let the protein pass handle the noun, but still check
+                # any modifier in phrases such as "only grilled chicken".
+                if part in proteins:
+                    continue
                 modifier, _, noun = part.partition(" ")
                 if noun in proteins:
                     part = modifier
@@ -220,6 +237,9 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     text = re.sub(r"\b(?:must not be|must be not) (?=(?:deep[- ])?fried\b)", "not ", text)
     text = re.sub(r"\b(?:must be )?(steamed|baked|grilled) only\b", r"only \1", text)
     text = re.sub(r"\bbut also\b", "and", text)
+    # A negative clause or a parsed price owns this connector. Keep the
+    # price marker as a boundary and leave incomplete budgets unsupported.
+    text = re.sub(r"\bwith (?=no\b|(?:a )?(?:budget (?:of )?)?\x00)", "", text)
     incomplete = _incomplete_instruction(text)
     protein_aliases = {
         "chicken": ("chicken", "chickens"), "fish": ("fish",),
@@ -257,7 +277,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     # protein aliases and free-text ingredients, including adjacent clauses.
     negator_pattern = re.compile(
         r"\b(?:i\s+)?(?:do not|don't|dont|not|no|avoid|without|never|"
-        r"(?P<aversion>bored of|tired of|sick of|done with))\s+"
+        rf"(?P<aversion>{_AVERSION}))\s+"
         r"(?:(?:want|like|eat|have)\s+)?(?:any\s+)?(?:the\s+)?"
     )
     markers = list(negator_pattern.finditer(text))

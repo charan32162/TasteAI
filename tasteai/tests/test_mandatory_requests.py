@@ -20,6 +20,92 @@ class MandatoryRequests(SnapshotFixture):
             row.update(review="accepted", decision="isolated test fixture")
         self.reviewed = self.stage()
 
+    def test_only_binds_to_a_diet_or_protein_in_either_position(self):
+        for word, field, expected in (
+            ("vegetarian", "dietary_requirements", "vegetarian"),
+            ("vegan", "dietary_requirements", "vegan"),
+            ("plant-based", "dietary_requirements", "vegan"),
+            ("chicken", "required_ingredients", "chicken"),
+            ("eggs", "required_ingredients", "egg"),
+        ):
+            for phrase in (f"only {word}", f"{word} only"):
+                with self.subTest(phrase=phrase):
+                    intent = parse_intent(phrase + ", under ₹200!")
+                    self.assertEqual(intent[field], [expected])
+                    self.assertEqual(intent["budget_max"], 200)
+                    self.assertFalse(intent["budget_max_inclusive"])
+                    self.assertFalse(intent["unsupported_constraints"])
+        self.assertTrue(screen(self.reviewed, "p04", parse_intent("Vegan only")).eligible)
+        self.assertIn("diet_conflict", screen(self.reviewed, "p06", parse_intent("Only vegan")).blockers)
+        for phrase in ("Only chicken", "Chicken only"):
+            self.assertTrue(screen(self.reviewed, "p01", parse_intent(phrase)).eligible)
+            self.assertIn("required_unverified:chicken", screen(self.reviewed, "p04", parse_intent(phrase)).blockers)
+
+    def test_with_introduces_exclusions_and_validated_prices(self):
+        for phrase in ("with no", "without"):
+            intent = parse_intent(f"Dosa {phrase} onion or garlic.")
+            self.assertEqual(intent["excluded_ingredients"], ["garlic", "onion"])
+            self.assertEqual(intent["required_ingredients"], [])
+            self.assertTrue(screen(self.reviewed, "p04", intent).eligible)
+            self.assertIn("ingredient_conflict:onion", screen(self.reviewed, "p06", intent).blockers)
+        for phrase, inclusive in (("a budget under", False), ("a budget of", True),
+                                  ("budget up to", True), ("no more than", True)):
+            intent = parse_intent(f"Dosa with rice, with no paneer, with {phrase} ₹200")
+            self.assertEqual(intent["budget_max"], 200)
+            self.assertEqual(intent["budget_max_inclusive"], inclusive)
+            self.assertEqual(intent["required_ingredients"], ["rice"])
+            self.assertEqual(intent["excluded_ingredients"], ["paneer"])
+            self.assertEqual(screen(self.reviewed, "p04", intent).blockers, ("price_unverified",))
+
+    def test_aversion_owns_its_ingredient_but_not_adjacent_requirements(self):
+        for phrase in ("done with", "tired of", "bored of", "sick of"):
+            for query in (f"I am {phrase} paneer, give me something vegetarian with rice",
+                          f"Dosa with rice, I'm {phrase} paneer."):
+                with self.subTest(query=query):
+                    intent = parse_intent(query)
+                    self.assertEqual(intent["required_ingredients"], ["rice"])
+                    self.assertEqual(intent["excluded_ingredients"], ["paneer"])
+                    self.assertEqual(intent["avoid"], ["paneer"])
+                    self.assertTrue(screen(self.reviewed, "p04", intent).eligible)
+        intent = parse_intent("I am done with chicken, suggest something under ₹200")
+        self.assertEqual(intent["required_ingredients"], [])
+        self.assertEqual(intent["excluded_ingredients"], ["chicken"])
+        self.assertEqual(intent["budget_max"], 200)
+        self.assertFalse(intent["budget_max_inclusive"])
+
+    def test_modifiers_preserve_reference_methods_and_real_conflicts(self):
+        intent = parse_intent("Alternative to Chicken 65 vegan only with no paneer, only grilled")
+        self.assertEqual(intent["reference_dish"], "chicken 65")
+        self.assertEqual(intent["dietary_requirements"], ["vegan"])
+        self.assertEqual(intent["excluded_ingredients"], ["paneer"])
+        self.assertEqual(intent["required_ingredients"], [])
+        self.assertEqual(screen(self.reviewed, "p02", intent).blockers, ("method_unverified:grilled",))
+        for query in ("Chicken only, no chicken", "Vegan only with chicken",
+                      "I am done with paneer, must contain paneer"):
+            self.assertTrue(parse_intent(query)["contradictions"])
+        for query in ("only", "with", "with no", "with a budget", "only air fried", "air fried only",
+                      "chicken only air fried", "vegan only with mystery paste", "with rice and mystery paste",
+                      "only chicken and mysterious", "with no paneer, must be less oily"):
+            with self.subTest(query=query):
+                intent = parse_intent(query)
+                self.assertTrue(intent["unsupported_constraints"])
+                self.assertIn("clarification_required", screen(self.reviewed, "p02", intent).blockers)
+
+    def test_all_ingredient_aliases_and_ordered_pairs(self):
+        for alias, key in self.pilot.ingredient_names.items():
+            intent = parse_intent(f"Dosa must include {alias}")
+            self.assertEqual(intent["required_ingredients"], [self.pilot.ingredients[key].name], alias)
+            self.assertFalse(intent["unsupported_constraints"], alias)
+        names = [item.name for item in self.pilot.ingredients.values()]
+        for first, second in itertools.permutations(names, 2):
+            query = f"Dosa must include {first} and {second} without paneer under ₹200"
+            intent = parse_intent(query)
+            self.assertEqual(intent["required_ingredients"], sorted([first, second]), query)
+            self.assertEqual(intent["excluded_ingredients"], ["paneer"], query)
+            self.assertEqual(intent["budget_max"], 200, query)
+            self.assertFalse(intent["budget_max_inclusive"], query)
+            self.assertFalse(intent["unsupported_constraints"], query)
+
     def test_reported_ingredients_survive_and_block(self):
         for key, query, expected, missing in (
             ("p04", "Plain dosa must include rice and ghee.", {"rice", "ghee"}, "ghee"),
