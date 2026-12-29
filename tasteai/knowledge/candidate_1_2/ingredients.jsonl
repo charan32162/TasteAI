@@ -1,0 +1,17 @@
+{"id":"sesame","name":"sesame","policy":"plant","aliases":[{"value":"నువ్వులు","language":"te","source":"sarva_te","kind":"attested"},{"value":"nuvvulu","language":"te-Latn","source":"sarva_te","kind":"transliteration"},{"value":"sesame seeds","language":"en","source":"sesame_te","kind":"attested"}]}
+{"id":"peanut_oil","name":"peanut oil","policy":"compound","includes":["peanut"],"categories":["vegetable_oil"],"aliases":[{"value":"groundnut oil","language":"en","source":"seed_oils","kind":"attested"}]}
+{"id":"sesame_oil","name":"sesame oil","policy":"compound","includes":["sesame"],"categories":["vegetable_oil"],"aliases":[{"value":"gingelly oil","language":"en","source":"seed_oils","kind":"attested"}]}
+{"id":"cooking_oil","name":"oil","policy":"category"}
+{"id":"spring_onion","name":"green onion","policy":"plant"}
+{"id":"cooking_soda","name":"cooking soda","policy":"mineral","aliases":[{"value":"వంట సోడా","language":"te","source":"pesara_te","kind":"attested"},{"value":"vanta soda","language":"te-Latn","source":"pesara_te","kind":"transliteration"}]}
+{"id":"idli_rava","name":"idli rava","policy":"compound","includes":["rice"],"aliases":[{"value":"idly rava","language":"en","source":"idli_en","kind":"attested"}]}
+{"id":"idli_rice","name":"idli rice","policy":"compound","includes":["rice"]}
+{"id":"whole_urad","name":"whole urad dal","policy":"compound","includes":["urad"],"aliases":[{"value":"whole urad","language":"en","source":"grain_names","kind":"attested"},{"value":"whole black gram","language":"en","source":"grain_names","kind":"attested"}]}
+{"id":"split_urad","name":"split urad dal","policy":"compound","includes":["urad"],"aliases":[{"value":"split black gram","language":"en","source":"grain_names","kind":"attested"}]}
+{"id":"urad_flour","name":"urad flour","policy":"compound","includes":["urad"]}
+{"id":"green_gram_flour","name":"green gram flour","policy":"plant","categories":["green_gram"]}
+{"id":"rice_idli_batter","name":"rice idli batter","policy":"compound","includes":["idli_rice","whole_urad","poha","fenugreek","water","salt"]}
+{"id":"mint","name":"mint","policy":"plant"}
+{"id":"cinnamon","name":"cinnamon","policy":"plant"}
+{"id":"fennel","name":"fennel","policy":"plant"}
+{"id":"dried_red_chilli","name":"dried red chilli","policy":"compound","includes":["chilli"]}

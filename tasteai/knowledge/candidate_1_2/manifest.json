@@ -1,0 +1,618 @@
+{
+  "schema_version": "1.2",
+  "release": "1.2.0",
+  "parent": "1.1.0",
+  "rubric": "sensory_v1",
+  "normalization": "nfc_v1",
+  "scope": "reference_recipes",
+  "families": [
+    {
+      "id": "f06",
+      "name": "Pressed rice dough"
+    },
+    {
+      "id": "f07",
+      "name": "Green gram fritters"
+    },
+    {
+      "id": "f08",
+      "name": "Steamed rice and urad cakes"
+    },
+    {
+      "id": "f09",
+      "name": "Urad fritters"
+    },
+    {
+      "id": "f10",
+      "name": "Chana dal fritters"
+    }
+  ],
+  "dishes": [
+    {
+      "id": "d08",
+      "name": "Sarva Pindi",
+      "family": "f06",
+      "source": "sarva",
+      "association": "Telangana",
+      "aliases": [
+        {
+          "value": "సర్వపిండి",
+          "language": "te",
+          "source": "sarva_te",
+          "kind": "attested"
+        },
+        {
+          "value": "Sarvapindi",
+          "language": "te-Latn",
+          "source": "sarva_en",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "d09",
+      "name": "Pesara Punukulu",
+      "family": "f07",
+      "source": "pesara",
+      "association": "Konaseema, Andhra Pradesh",
+      "aliases": [
+        {
+          "value": "పెసర పునుకులు",
+          "language": "te",
+          "source": "pesara_te",
+          "kind": "attested"
+        },
+        {
+          "value": "పెసరపునుకులు",
+          "language": "te",
+          "source": "pesara_te",
+          "kind": "attested"
+        },
+        {
+          "value": "pesarapunukulu",
+          "language": "te-Latn",
+          "source": "pesara_te",
+          "kind": "transliteration"
+        },
+        {
+          "value": "పెసర పునుగులు",
+          "language": "te",
+          "source": "pesara_alt",
+          "kind": "attested"
+        },
+        {
+          "value": "pesara punugulu",
+          "language": "te-Latn",
+          "source": "pesara_alt",
+          "kind": "transliteration"
+        },
+        {
+          "value": "Moong dal punukulu",
+          "language": "en",
+          "source": "pesara_en",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "d10",
+      "name": "Fermented Rice Idli",
+      "family": "f08",
+      "source": "rice_idli",
+      "association": "South Indian breakfast",
+      "aliases": [
+        {
+          "value": "Rice Idli",
+          "language": "en",
+          "source": "rice_name",
+          "kind": "attested"
+        },
+        {
+          "value": "Idli",
+          "language": "en",
+          "source": "idli_en",
+          "kind": "attested"
+        },
+        {
+          "value": "Idly",
+          "language": "en",
+          "source": "idli_en",
+          "kind": "attested"
+        },
+        {
+          "value": "ఇడ్లీ",
+          "language": "te",
+          "source": "idli_te",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "d11",
+      "name": "Plain Urad Garelu",
+      "family": "f09",
+      "source": "garelu",
+      "association": "Telugu festive cooking and South Indian breakfast",
+      "aliases": [
+        {
+          "value": "Garelu",
+          "language": "te-Latn",
+          "source": "garelu_te",
+          "kind": "transliteration"
+        },
+        {
+          "value": "గారెలు",
+          "language": "te",
+          "source": "garelu_te",
+          "kind": "attested"
+        },
+        {
+          "value": "మినప గారెలు",
+          "language": "te",
+          "source": "garelu_te",
+          "kind": "attested"
+        },
+        {
+          "value": "minapa garelu",
+          "language": "te-Latn",
+          "source": "garelu_te",
+          "kind": "transliteration"
+        },
+        {
+          "value": "Medu Vada",
+          "language": "en",
+          "source": "garelu_en",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "d12",
+      "name": "Masala Vada",
+      "family": "f10",
+      "source": "masala_vada",
+      "association": "South Indian tea snack",
+      "aliases": [
+        {
+          "value": "మసాలా వడలు",
+          "language": "te",
+          "source": "vadalu_te",
+          "kind": "attested"
+        },
+        {
+          "value": "masala vadalu",
+          "language": "te-Latn",
+          "source": "vadalu_te",
+          "kind": "transliteration"
+        },
+        {
+          "value": "Masala Wada",
+          "language": "en",
+          "source": "vada_en",
+          "kind": "attested"
+        },
+        {
+          "value": "Chana Dal Vada",
+          "language": "en",
+          "source": "dal_vada",
+          "kind": "attested"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "sarva",
+      "credit": "Usha Rao, MySpicyKitchen",
+      "url": "https://www.myspicykitchen.net/indian-cooking-challenge-sarvapindi-ginne-appa/",
+      "accessed": "2026-12-29",
+      "revision": "Sarvapindi and Ginnappa, 2019 revision. Ingredients, pan sequence and substitution notes.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p11"
+      ]
+    },
+    {
+      "id": "pesara",
+      "credit": "Vismai Food",
+      "url": "https://vismaifood.com/en/pesarapunukulu-allam-pachadi-moongdal-punukulu-ginger-chutney",
+      "accessed": "2026-12-29",
+      "revision": "Pesarapunukulu with Allam Pachadi. Green Gram notes and fritter steps 1–3 only.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p12"
+      ]
+    },
+    {
+      "id": "rice_idli",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/idli-recipe-how-to-make-soft-idlis/",
+      "accessed": "2026-12-29",
+      "revision": "Idli recipe, 3 July 2025. Rice route, full recipe card and steps 1–21.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p13"
+      ]
+    },
+    {
+      "id": "garelu",
+      "credit": "Swasthi Shreekanth, Indian Healthy Recipes",
+      "url": "https://www.indianhealthyrecipes.com/garelu-medhu-vadai-recipe/",
+      "accessed": "2026-12-29",
+      "revision": "Medu Vada, 2022. Plain option, wet grinding note and author replies of 29 October 2025 and 1 July 2026.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p14"
+      ]
+    },
+    {
+      "id": "masala_vada",
+      "credit": "Swasthi Shreekanth, Indian Healthy Recipes",
+      "url": "https://www.indianhealthyrecipes.com/masala-vada-recipe-chana-dal-vada/",
+      "accessed": "2026-12-29",
+      "revision": "Masala Vada, 2022. Photo guide, ingredient card and deep-frying option.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p15"
+      ]
+    },
+    {
+      "id": "fresh_paste",
+      "credit": "Swasthi Shreekanth, Indian Healthy Recipes",
+      "url": "https://www.indianhealthyrecipes.com/ginger-garlic-paste-recipe/",
+      "accessed": "2026-12-29",
+      "revision": "Linked ginger and garlic paste card. Coconut oil choice, optional turmeric left out.",
+      "rights": "link_and_original_facts",
+      "purpose": "component",
+      "applies_to": [
+        "p15"
+      ]
+    },
+    {
+      "id": "sarva_en",
+      "credit": "Charan Teja, The News Minute",
+      "url": "https://www.thenewsminute.com/amp/story/telangana/sarva-pindi-delicious-pancake-shaped-snack-telangana-143248",
+      "accessed": "2026-12-29",
+      "revision": "Telangana snack title and image caption. Name only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d08"
+      ]
+    },
+    {
+      "id": "sarva_te",
+      "credit": "TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/food/telanganas-crispy-delight-how-to-make-sarva-pindi-at-home-details-in-telugu-1575602.html",
+      "accessed": "2026-12-29",
+      "revision": "Telangana Sarvapindi heading and seed list. Name and terminology only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d08",
+        "sesame"
+      ]
+    },
+    {
+      "id": "pesara_te",
+      "credit": "Vismai Food, Telugu",
+      "url": "https://vismaifood.com/te/pesarapunukulu-allam-pachadi-moongdal-punukulu-ginger-chutney",
+      "accessed": "2026-12-29",
+      "revision": "Fritter heading, introduction and soda entry. Same publisher as the English recipe.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d09",
+        "cooking_soda"
+      ]
+    },
+    {
+      "id": "pesara_alt",
+      "credit": "ABP Desam",
+      "url": "https://telugu.abplive.com/lifestyle/recipes/tasty-and-crispy-pesara-punugulu-here-is-the-tasty-and-simple-recipe-for-evening-snack-173846",
+      "accessed": "2026-12-29",
+      "revision": "Telugu heading for the punugulu spelling. No ingredient transfer.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d09"
+      ]
+    },
+    {
+      "id": "pesara_en",
+      "credit": "SpiceIndiaOnline",
+      "url": "https://spiceindiaonline.com/moong_dal_punukulu/",
+      "accessed": "2026-12-29",
+      "revision": "Moong Dal Punukulu heading. Dish name only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d09"
+      ]
+    },
+    {
+      "id": "idli_te",
+      "credit": "TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/food/why-is-boiled-rice-used-in-idli-batter-details-in-telugu-1936921.html",
+      "accessed": "2026-12-29",
+      "revision": "Idli batter heading. Telugu name only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d10"
+      ]
+    },
+    {
+      "id": "idli_en",
+      "credit": "Swasthi Shreekanth, Indian Healthy Recipes",
+      "url": "https://www.indianhealthyrecipes.com/soft-idli-recipe-using-idli-rava/",
+      "accessed": "2026-12-29",
+      "revision": "Idli and idly spellings, rice versus rice rava. No recipe transfer.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d10",
+        "idli_rava"
+      ]
+    },
+    {
+      "id": "rice_name",
+      "credit": "NDTV Food",
+      "url": "https://food.ndtv.com/recipe-rice-idli-100405",
+      "accessed": "2026-12-29",
+      "revision": "Rice Idli title. Name only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d10"
+      ]
+    },
+    {
+      "id": "garelu_te",
+      "credit": "Telugu Desam, Telugu cooking collection",
+      "url": "https://www.telugudesam.com/te/vantalu/minapa-garelu/",
+      "accessed": "2026-12-29",
+      "revision": "Minapa garelu heading. Telugu name only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d11"
+      ]
+    },
+    {
+      "id": "garelu_en",
+      "credit": "Yummy Food, Kitchen Flavours",
+      "url": "https://kitchenflavours.net/medu-vada/",
+      "accessed": "2026-12-29",
+      "revision": "Andhra Minapa Garelu and Medu Vada title and introduction.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d11"
+      ]
+    },
+    {
+      "id": "vadalu_te",
+      "credit": "Vismai Food, Telugu",
+      "url": "https://vismaifood.com/te/masala-vada-perfect-crispy-masala-vada/print",
+      "accessed": "2026-12-29",
+      "revision": "Masala vadalu print heading.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d12"
+      ]
+    },
+    {
+      "id": "vada_en",
+      "credit": "Vismai Food",
+      "url": "https://vismaifood.com/en/masala-vada-perfect-crispy-masala-vada",
+      "accessed": "2026-12-29",
+      "revision": "Masala Wada title and Telugu snack context. No ingredient transfer.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d12"
+      ]
+    },
+    {
+      "id": "dal_vada",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/masala-vada-recipe-masala-vadai/",
+      "accessed": "2026-12-29",
+      "revision": "Chana dal vada terminology in the frying section.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d12"
+      ]
+    },
+    {
+      "id": "grain_names",
+      "credit": "Telugu.earth",
+      "url": "https://www.telugu.earth/vocabulary/lentils/",
+      "accessed": "2026-12-29",
+      "revision": "Lentils, pulses and grains vocabulary. Split pulses, flours and peanut names.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "peanut",
+        "rice_flour",
+        "gram_flour",
+        "chana_dal",
+        "split_moong",
+        "urad",
+        "whole_urad",
+        "split_urad"
+      ]
+    },
+    {
+      "id": "seed_oils",
+      "credit": "Codex Alimentarius, FAO",
+      "url": "https://www.fao.org/input/download/standards/336/CXS_210e_2015.pdf#page=2",
+      "accessed": "2026-12-29",
+      "revision": "Standard for Named Vegetable Oils, sections on arachis and sesame seed oils. Botanical sources only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "peanut_oil",
+        "sesame_oil"
+      ]
+    },
+    {
+      "id": "sesame_te",
+      "credit": "Telugu Desam, Telugu cooking collection",
+      "url": "https://www.telugudesam.com/te/vantalu/ingredients/sesame-seeds/",
+      "accessed": "2026-12-29",
+      "revision": "Sesame seeds heading.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "sesame"
+      ]
+    }
+  ],
+  "ingredient_aliases": [
+    {
+      "id": "peanut",
+      "aliases": [
+        {
+          "value": "పల్లీలు",
+          "language": "te",
+          "source": "grain_names",
+          "kind": "attested"
+        },
+        {
+          "value": "palleelu",
+          "language": "te-Latn",
+          "source": "grain_names",
+          "kind": "transliteration"
+        },
+        {
+          "value": "వేరుశనగలు",
+          "language": "te",
+          "source": "grain_names",
+          "kind": "attested"
+        },
+        {
+          "value": "verushanagalu",
+          "language": "te-Latn",
+          "source": "grain_names",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "rice_flour",
+      "aliases": [
+        {
+          "value": "బియ్యప్పిండి",
+          "language": "te",
+          "source": "grain_names",
+          "kind": "attested"
+        },
+        {
+          "value": "biyyappindi",
+          "language": "te-Latn",
+          "source": "grain_names",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "gram_flour",
+      "aliases": [
+        {
+          "value": "శనగపిండి",
+          "language": "te",
+          "source": "grain_names",
+          "kind": "attested"
+        },
+        {
+          "value": "shanagapindi",
+          "language": "te-Latn",
+          "source": "grain_names",
+          "kind": "transliteration"
+        },
+        {
+          "value": "besan",
+          "language": "en",
+          "source": "grain_names",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "chana_dal",
+      "aliases": [
+        {
+          "value": "శనగపప్పు",
+          "language": "te",
+          "source": "grain_names",
+          "kind": "attested"
+        },
+        {
+          "value": "shanagapappu",
+          "language": "te-Latn",
+          "source": "grain_names",
+          "kind": "transliteration"
+        },
+        {
+          "value": "split Bengal gram",
+          "language": "en",
+          "source": "grain_names",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "split_moong",
+      "aliases": [
+        {
+          "value": "పెసరపప్పు",
+          "language": "te",
+          "source": "grain_names",
+          "kind": "attested"
+        },
+        {
+          "value": "pesarapappu",
+          "language": "te-Latn",
+          "source": "grain_names",
+          "kind": "transliteration"
+        },
+        {
+          "value": "moong dal",
+          "language": "en",
+          "source": "grain_names",
+          "kind": "attested"
+        },
+        {
+          "value": "split green gram",
+          "language": "en",
+          "source": "grain_names",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "urad",
+      "aliases": [
+        {
+          "value": "urad",
+          "language": "en",
+          "source": "grain_names",
+          "kind": "attested"
+        }
+      ]
+    }
+  ],
+  "ingredient_count": 78,
+  "preparation_count": 15,
+  "ingredients_sha256": "73db974915bd24b6a98de4dab4b069fbf49d0b29b233dddc7508d7ad31bb4d37",
+  "preparations_sha256": "c588ecda2c0064bc2812d66a91989f6d403b4391c918beabd07feeca908e67a5"
+}
