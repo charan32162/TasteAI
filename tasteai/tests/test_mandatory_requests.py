@@ -56,6 +56,10 @@ class MandatoryRequests(SnapshotFixture):
             self.assertEqual(intent["required_ingredients"], ["rice"])
             self.assertEqual(intent["excluded_ingredients"], ["paneer"])
             self.assertEqual(screen(self.reviewed, "p04", intent).blockers, ("price_unverified",))
+        intent = parse_intent("Vegan only with no onion with a budget under ₹200")
+        self.assertEqual(intent["dietary_requirements"], ["vegan"])
+        self.assertEqual(intent["excluded_ingredients"], ["onion"])
+        self.assertEqual(screen(self.reviewed, "p04", intent).blockers, ("price_unverified",))
 
     def test_aversion_owns_its_ingredient_but_not_adjacent_requirements(self):
         for phrase in ("done with", "tired of", "bored of", "sick of"):

@@ -239,7 +239,8 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     text = re.sub(r"\bbut also\b", "and", text)
     # A negative clause or a parsed price owns this connector. Keep the
     # price marker as a boundary and leave incomplete budgets unsupported.
-    text = re.sub(r"\bwith (?=no\b|(?:a )?(?:budget (?:of )?)?\x00)", "", text)
+    text = re.sub(r"\bwith (?=no\s)", "", text)
+    text = re.sub(r"\bwith (?:a )?(?:budget (?:of )?)?(?=\x00)", "", text)
     incomplete = _incomplete_instruction(text)
     protein_aliases = {
         "chicken": ("chicken", "chickens"), "fish": ("fish",),
