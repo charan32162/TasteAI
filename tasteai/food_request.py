@@ -237,7 +237,8 @@ def _dish_suffix(clause, catalog):
         tail = normalize(clause[gap.end():])
         if not (_DISH_TERM.fullmatch(tail.removeprefix("plain ")) or
                 tail in catalog.dish_names or tail in catalog.preparation_names or
-                tail.removeprefix("plain ") in catalog.dish_names):
+                (catalog.manifest.schema_version == "1.2" and
+                 tail.removeprefix("plain ") in catalog.dish_names)):
             continue
         if catalog.ingredient(tail):
             # A dual-use name such as poha can still belong to the list.
@@ -537,4 +538,12 @@ def parse_intent(query: str, budget_max: int | None = None, *,
     }
     numbered = re.search(r"\b(chicken|paneer|gobi|mushroom|fish|prawn)[ -]+65\b", negative_text)
     data["target_dish"] = numbered[1] + " 65" if numbered else " ".join(data["dish_terms"]) or None
+    if catalog is not None and catalog.manifest.schema_version == "1.2" and not numbered:
+        names = catalog.title_mentions(negative_text, required)
+        if len(names) == 1:
+            name = next(iter(names))
+            if not name.endswith(" 65"):
+                # Keep the requested spelling without adding unrequested qualifiers.
+                data["target_dish"] = name
+                data["ambiguous"] = False
     return FoodIntent.model_validate(data).model_dump()

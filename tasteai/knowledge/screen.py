@@ -37,33 +37,6 @@ def _method_evidence(p: Preparation):
     }
 
 
-def _identities(catalog, positive, required):
-    """Consume the longest name at each position, preserving separate mentions."""
-    # The dish inside "Pesara Punukulu" is not a second order for Punukulu.
-    # A required compound such as idli rava also owns its full span.
-    names = catalog.dish_names.keys() | catalog.preparation_names.keys()
-    compounds = {name for name, key in catalog.ingredient_names.items()
-                 if " " in name and catalog.ingredients[key].name in required}
-    phrases = names | compounds | {name + "s" for name in compounds}
-    words = normalize(positive).split()
-    longest = max((len(name.split()) for name in phrases), default=1)
-    dishes, variants = set(), set()
-    start = 0
-    while start < len(words):
-        for end in range(min(len(words), start + longest), start, -1):
-            term = " ".join(words[start:end])
-            if term in phrases:
-                if term in catalog.preparation_names:
-                    variants.add(catalog.preparation_names[term])
-                elif term in catalog.dish_names:
-                    dishes.add(catalog.dish_names[term])
-                start = end
-                break
-        else:
-            start += 1
-    return dishes, variants
-
-
 def _meets_band(p, feature, direction, text):
     # Phase 4's demo metadata shares a single crunch axis. Here the two
     # observations cannot stand in for one another.
@@ -102,7 +75,9 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
         blockers.append("cuisine_unverified")
     # Resolve dish and variant names only outside negative operands.
     _, positive = split_exclusions(request.target_text, catalog)
-    named, variants = _identities(catalog, positive, request.required_ingredients)
+    names = catalog.title_mentions(positive, request.required_ingredients)
+    named = {catalog.dish_names[name] for name in names if name in catalog.dish_names}
+    variants = {catalog.preparation_names[name] for name in names if name in catalog.preparation_names}
     if (not title_supported(p.name, intent) or named - {p.dish} or variants - {key}):
         blockers.append("dish")
 

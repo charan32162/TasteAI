@@ -112,6 +112,8 @@ class BatchTwoTests(unittest.TestCase):
             self.assertEqual({p.id for p in self.c.variants(name)}, expected)
             if dish in {"d08", "d09", "d10", "d11", "d12", "d06"}:
                 intent = self.parse(name.upper().replace(" ", "-") + "!")
+                self.assertEqual(intent["target_dish"], name)
+                self.assertFalse(intent["ambiguous"])
                 self.assertEqual({k for k in self.c.preparations if not screen(self.c, k, intent).blockers},
                                  expected, name)
         for query in ("Punukulu and Pesara Punukulu", "గారెలు and Masala Vada",
@@ -182,7 +184,7 @@ class BatchTwoTests(unittest.TestCase):
             ("p11", ("rice", "rice flour", "peanut", "sesame"), ("peanut oil", "sesame oil"), ()),
             ("p12", ("whole moong", "green gram", "oil"), ("split moong", "ginger", "urad flour"), ()),
             ("p13", ("rice", "rice idli batter", "whole urad", "urad", "oil"), ("idli rava", "ghee"), ()),
-            ("p14", ("whole urad", "coconut oil", "oil"), (),
+            ("p14", ("whole urad", "coconut oil", "oil", "frying oil"), (),
              ("onion", "split urad dal", "urad flour", "sunflower oil", "peanut", "sesame oil")),
             ("p15", ("chickpeas", "chana dal", "garlic", "ginger", "coconut oil"), ("gram flour",), ()),
         ):
@@ -196,6 +198,19 @@ class BatchTwoTests(unittest.TestCase):
             self.assertNotIn("dish", screen(self.c, "p14", intent).blockers)
         self.assertIn("ingredient", self.parse("Idli with whole urad without whole urad dal")["contradictions"])
         self.assertTrue(self.parse("Garelu must contain mystery paste")["unsupported_constraints"])
+
+    def test_specific_target_survives_compounds_and_references(self):
+        for query, target in (
+            ("Masala Vada with chana dal", "masala vada"),
+            ("Garelu with idli rava", "garelu"),
+            ("I love Punugulu. Give me Pesara Punukulu without onion.", "pesara punukulu"),
+            ("Steamed rice idli with idli rice", "rice idli"),
+            ("Gunta Ponganalu with dosa-batter", "gunta ponganalu"),
+            ("Onion Pesarattu without onion", "onion pesarattu"),
+        ):
+            self.assertEqual(self.parse(query)["target_dish"], target, query)
+        self.assertEqual(parse_intent("Masala Vada")["target_dish"], "vada")
+        self.assertIsNone(parse_intent("Gunta Ponganalu", catalog=load(CANDIDATE))["target_dish"])
 
     def test_previous_candidate_regressions_on_expanded_catalog(self):
         for query in ("Onion free Pesarattu", "Onion-free Pesarattu", "No onion Pesarattu",

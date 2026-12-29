@@ -241,6 +241,15 @@ class Catalog:
                 return "present"
             return "absent" if composition.complete else "unknown"
         key = self.ingredient(term)
+        if key == "frying_oil" and self.manifest.schema_version == "1.2":
+            # A named frying oil still meets a generic oil query. Ignore oil in a paste.
+            row = self.preparations[preparation]
+            if "deep_fried" in row.methods and any(
+                part.role == "oil" and part.state == "present" and
+                any("vegetable_oil" in self.ingredients[item].categories for item in part.items)
+                for part in row.components
+            ):
+                return "present"
         if key == "cooking_oil" and composition.present & {"vegetable_oil", "frying_oil", "unspecified_oil"}:
             return "present"
         if key in {"whole_urad", "split_urad"} and "urad" in composition.present and not (
@@ -252,6 +261,29 @@ class Catalog:
                 return "absent"
             return "unknown"
         return composition.status(key)
+
+    def title_mentions(self, text, required=()):
+        """Match separate titles left to right. A longer name owns its whole span."""
+        names = self.dish_names.keys() | self.preparation_names.keys()
+        # A required compound such as idli rava can also contain a dish name.
+        compounds = {name for name, key in self.ingredient_names.items()
+                     if " " in name and self.ingredients[key].name in required}
+        phrases = names | compounds | {name + "s" for name in compounds}
+        words = normalize(text).split()
+        longest = max((len(name.split()) for name in phrases), default=1)
+        found = set()
+        start = 0
+        while start < len(words):
+            for end in range(min(len(words), start + longest), start, -1):
+                term = " ".join(words[start:end])
+                if term in phrases:
+                    if term in names:
+                        found.add(term)
+                    start = end
+                    break
+            else:
+                start += 1
+        return found
 
     def variants(self, name):
         term = normalize(name)
