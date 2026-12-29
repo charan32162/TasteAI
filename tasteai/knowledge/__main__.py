@@ -29,7 +29,7 @@ def main():
             parser.error("No exact preparation ID or dish name")
         result = [catalog.inspect(key) for key in keys]
         if args.check:
-            intent = parse_intent(args.check)
+            intent = parse_intent(args.check, catalog=catalog)
             for key, row in zip(keys, result):
                 check = screen(catalog, key, intent)
                 row["screening"] = {"blockers": check.blockers, "recipe_eligible": check.eligible}

@@ -1,11 +1,14 @@
 """One validated intent for catalog, evidence, agent and retrieval consumers."""
 import re
 from functools import lru_cache
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .budget import parse_bounds
+
+if TYPE_CHECKING:
+    from .knowledge import Catalog
 
 NON_VEG = re.compile(r"\bnon[- ]?veg(?:etarian)?\b")
 PROTEINS = (
@@ -113,16 +116,15 @@ def _incomplete_instruction(text: str) -> bool:
 
 
 @lru_cache(maxsize=1)
-def _ingredient_names():
-    # Load on first use, after the eligibility and parser modules are initialized.
-    # Only the validated vocabulary crosses into request parsing.
+def _default_catalog():
+    # Defer the import until eligibility and the parser have both initialized.
+    # Only the immutable pilot is cached. Explicit snapshots are request-local.
     from .knowledge import load
 
-    catalog = load()
-    return {name: catalog.ingredients[key].name for name, key in catalog.ingredient_names.items()}
+    return load()
 
 
-def _ingredient(term, proteins):
+def _ingredient(term, proteins, catalog):
     from .knowledge import normalize
 
     name = normalize(term)
@@ -130,13 +132,13 @@ def _ingredient(term, proteins):
         return proteins[name]
     if name in {"butter", "cheese"}:  # Existing demo terms outside the pilot.
         return name
-    names = _ingredient_names()
-    if name in names:
-        return names[name]
+    if catalog is None:
+        catalog = _default_catalog()
+    key = catalog.ingredient(name)
+    if key:
+        return catalog.ingredients[key].name
     if name == "potatoes":
         return "potato"
-    if name.endswith("s"):
-        return names.get(name[:-1])
     return None
 
 
@@ -157,7 +159,7 @@ _TRAITS = {"crispy": ("crunch", "high"), "crunchy": ("crunch", "high"),
            "spicy": ("spice", "high"), "mild": ("spice", "low"), "soft": ("softness", "high")}
 
 
-def _requirements(text, proteins):
+def _requirements(text, proteins, catalog):
     """Consume each coordinated operand up to the next instruction or price."""
     required, methods, attributes, unsupported = set(), set(), {}, set()
     markers = list(_REQUIREMENT.finditer(text))
@@ -196,7 +198,7 @@ def _requirements(text, proteins):
                 if noun in proteins:
                     part = modifier
             if ingredients:
-                term = _ingredient(re.sub(r"^(?:some|an?|the)\s+", "", part), proteins)
+                term = _ingredient(re.sub(r"^(?:some|an?|the)\s+", "", part), proteins, catalog)
                 if term:
                     required.add(term)
                 else:
@@ -214,7 +216,9 @@ def _requirements(text, proteins):
     return required, methods, attributes, unsupported
 
 
-def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
+def parse_intent(query: str, budget_max: int | None = None, *,
+                 catalog: "Catalog | None" = None) -> dict[str, Any]:
+    """Use the pilot unless an offline caller supplies its own validated catalog."""
     text = query.lower().replace("’", "'").replace(_PRICE, " ")
     text = re.sub(r"\s+", " ", re.sub(r"[()]", ", ", text)).strip()
     bounds = parse_bounds(text, budget_max, marker=" " + _PRICE + " ")
@@ -253,7 +257,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     alias_to_protein = {
         alias: protein for protein, aliases in protein_aliases.items() for alias in aliases
     }
-    required, methods, mandatory, unsupported_terms = _requirements(text, alias_to_protein)
+    required, methods, mandatory, unsupported_terms = _requirements(text, alias_to_protein, catalog)
     for label, pattern in (
         ("no_deep_frying", r"\b(?:no|avoid|without|not)\s+deep[- ]fr(?:y|ying|ied)\b"),
         ("no_frying", r"\b(?:no|avoid|without|not)\s+fr(?:y|ying|ied)\b"),
@@ -330,7 +334,9 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
             phrase = re.sub(r"^any\s+", "", part.strip())
             quality = re.sub(r"^(?:anything |something )?too ", "", phrase)
             if phrase and quality not in excluded_phrases and (aversion or phrase not in alias_to_protein):
-                avoid.append(_ingredient_names().get(phrase, phrase))
+                vocabulary = _default_catalog() if catalog is None else catalog
+                key = vocabulary.ingredient_names.get(phrase)
+                avoid.append(vocabulary.ingredients[key].name if key else phrase)
     # A comma-separated follow-up can revise a soft spice preference.
     spice_text = next((part for part in reversed(text.split(",")) if re.search(
         r"\b(?:spicy|spice|hot|chilli|chili|teekha|mild)\b", part)), text)
@@ -417,7 +423,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     required.update(alias_to_protein[a] for a in protein_pattern.findall(negative_text))
     if re.search(r"\b(?:or|either)\b", negative_text) and len(required) > 1:
         unsupported.append("ambiguous ingredient alternatives")
-    excluded = {_ingredient(term, alias_to_protein) or term for term in (*avoid, *excluded_proteins)}
+    excluded = {_ingredient(term, alias_to_protein, catalog) or term for term in (*avoid, *excluded_proteins)}
     if required & excluded or vegetarian and required.intersection((*MEAT_PROTEINS, "egg")):
         contradictions.append("ingredient")
     diet = "vegan" if vegan else "vegetarian" if vegetarian else "non-vegetarian" if non_veg else None
