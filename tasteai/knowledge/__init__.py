@@ -159,6 +159,10 @@ def _validate(p, ingredients, paths, sources):
                 roles.add(c.role)
                 selected.add((c.role, key))
                 present.update(paths[key])
+                # A known oil can belong to a category. The bare category
+                # cannot establish which plant supplied the oil.
+                if ingredients[key].policy == "category":
+                    unresolved.add(key)
             elif c.state == "omitted":
                 omitted.add((c.role, key))
             elif c.state == "absent":
@@ -174,11 +178,14 @@ def _validate(p, ingredients, paths, sources):
         raise ValueError(f"{p.id}: serving scope contradicts side selection")
     if p.form == "plain" and "filling" in roles:
         raise ValueError(f"{p.id}: plain preparation with filling")
+    if "filling" not in roles and any(c.part == "filling" for c in p.sensory):
+        raise ValueError(f"{p.id}: sensory claim on missing filling")
     unresolved.update(k for k in present if ingredients[k].policy == "unresolved")
     complete = p.coverage == "complete"
-    if complete and (unresolved or not roles & {"base", "batter"} or
-                     p.form == "filled" and "filling" not in roles or
-                     p.form == "coated" and "coating" not in roles):
+    required_roles = {"filled": {"filling"}, "coated": {"coating"}}.get(p.form, set())
+    if set(p.methods) & {"deep_fried", "pan_fried", "tempered"}:
+        required_roles.add("oil")
+    if complete and (unresolved or not roles & {"base", "batter"} or not roles >= required_roles):
         raise ValueError(f"{p.id}: incomplete ingredient coverage")
     result = Composition(frozenset(present), frozenset(unresolved),
                          frozenset(ingredients[k].policy for k in present), complete)

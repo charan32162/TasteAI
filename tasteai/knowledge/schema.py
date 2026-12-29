@@ -39,9 +39,12 @@ class Alias(Record):
     kind: Literal["attested", "transliteration"]
 
 
-class Identity(Record):
+class Named(Record):
     id: Key
     name: Text
+
+
+class Identity(Named):
     aliases: tuple[Alias, ...] = ()
 
 
@@ -52,7 +55,8 @@ class DishIdentity(Identity):
 
 
 class Ingredient(Identity):
-    policy: Literal["plant", "mineral", "meat", "egg", "dairy", "other_animal", "compound", "unresolved"]
+    policy: Literal["plant", "mineral", "meat", "egg", "dairy", "other_animal",
+                    "compound", "category", "unresolved"]
     includes: tuple[Key, ...] = ()  # Constituent or underlying ingredient, e.g. rice flour -> rice.
 
 
@@ -151,7 +155,7 @@ class Manifest(Record):
     rubric: Literal["sensory_v1"]
     normalization: Literal["nfc_v1"]
     scope: Literal["reference_recipes"]
-    families: tuple[Identity, ...]
+    families: tuple[Named, ...]
     dishes: tuple[DishIdentity, ...]
     sources: tuple[Source, ...]
     ingredient_count: Annotated[int, Field(gt=0)]

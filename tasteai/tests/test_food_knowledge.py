@@ -217,6 +217,19 @@ class SnapshotTest(unittest.TestCase):
         self.rows[2].update(methods_complete=True, methods=["deep_fried", "baked"])
         self.assertIn("method_unverified:no_deep_frying", screen(self.stage(), "p03", query).blockers)
 
+    def test_generic_or_missing_frying_oil_cannot_rule_out_peanut(self):
+        row = self.rows[1]
+        oil = next(part for part in row["components"] if part["role"] == "oil")
+        oil["items"] = ["vegetable_oil"]
+        with self.assertRaisesRegex(ValueError, "incomplete ingredient"):
+            self.stage()
+        row.update(coverage="partial", diet="unknown")
+        self.assertEqual(self.stage().ingredient_status("p02", "peanut"), "unknown")
+        row["components"].remove(oil)
+        row["coverage"] = "complete"
+        with self.assertRaisesRegex(ValueError, "incomplete ingredient"):
+            self.stage()
+
     def test_secondary_ingredients_and_egg_policy(self):
         row = self.rows[1]
         row["components"][1]["items"].append("egg")

@@ -42,7 +42,7 @@
 {"id":"cornstarch","name":"cornstarch","policy":"compound","includes":["maize"]}
 {"id":"lemon_juice","name":"lemon juice","policy":"compound","includes":["lemon"]}
 {"id":"maize","name":"maize","policy":"plant"}
-{"id":"vegetable_oil","name":"vegetable oil","policy":"plant"}
+{"id":"vegetable_oil","name":"vegetable oil","policy":"category"}
 {"id":"garam_masala","name":"garam masala","policy":"unresolved"}
 {"id":"frying_oil","name":"frying oil","policy":"unresolved"}
 {"id":"chilli_sauce","name":"chilli sauce","policy":"unresolved"}
