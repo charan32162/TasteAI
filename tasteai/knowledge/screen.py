@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from ..budget import price_allowed
 from ..eligibility import preparation_supported, title_supported
-from ..food_request import FoodIntent
+from ..food_request import FoodIntent, split_exclusions
 from . import Catalog, normalize
 from .schema import Preparation
 
@@ -73,8 +73,11 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
     if request.cuisine or intent.get("south_indian"):
         # Dish-level associations do not establish variant-specific geography.
         blockers.append("cuisine_unverified")
-    named = {dish for name, dish in catalog.dish_names.items() if f" {name} " in text}
-    variants = {pid for name, pid in catalog.preparation_names.items() if f" {name} " in text}
+    # Resolve dish and variant names only outside negative operands.
+    _, positive = split_exclusions(request.target_text, catalog)
+    title = f" {normalize(positive)} "
+    named = {dish for name, dish in catalog.dish_names.items() if f" {name} " in title}
+    variants = {pid for name, pid in catalog.preparation_names.items() if f" {name} " in title}
     if (not title_supported(p.name, intent) or named - {p.dish} or variants - {key}):
         blockers.append("dish")
 
