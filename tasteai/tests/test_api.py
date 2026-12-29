@@ -47,6 +47,27 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_offline_inspection_does_not_expand_live_search(self):
+        from tasteai.food_request import parse_intent
+        from tasteai.knowledge import CANDIDATE, load
+
+        def search(query):
+            response = self.client.post("/api/v1/food/search", json={"query": query})
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            return data["intent"], [r["dish_id"] for r in data["recommendations"]], data["clarification"]
+
+        baseline = search("Vegetarian only under ₹200")
+        self.assertTrue(baseline[1])
+        candidate = load(CANDIDATE)
+        for query in ("Dosa with carrot", "Pesarattu must include green gram", "With పెసలు"):
+            self.assertTrue(parse_intent(query, catalog=candidate)["required_ingredients"])
+            intent, dishes, clarification = search(query)
+            self.assertIn("unverified required ingredient", intent["unsupported_constraints"])
+            self.assertFalse(dishes)
+            self.assertTrue(clarification)
+        self.assertEqual(search("Vegetarian only under ₹200"), baseline)
+
     def test_modifier_variants_return_the_same_demo_dishes(self):
         def results(query):
             response = self.client.post("/api/v1/food/search", json={"query": query})

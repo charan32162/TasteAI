@@ -13,6 +13,7 @@ from ..food_request import MEAT_PROTEINS
 from .schema import Dimension, Ingredient, Manifest, Preparation
 
 PILOT = Path(__file__).with_name("pilot")
+CANDIDATE = Path(__file__).with_name("candidate")
 
 
 def normalize(text: str) -> str:
@@ -44,8 +45,10 @@ def _parse(model, line, context):
         raise ValueError(f"{context}: {exc}") from exc
 
 
-def _rows(folder, filename, model, expected_count, digest):
+def _rows(folder, filename, model, expected_count, digest, *, extend_pilot):
     content = (folder / filename).read_text(encoding="utf-8")
+    if extend_pilot:
+        content = (PILOT / filename).read_text(encoding="utf-8") + content
     rows = tuple(_parse(model, line, f"{filename}:{i}")
                  for i, line in enumerate(content.splitlines(), 1))
     if len(rows) != expected_count or hashlib.sha256(content.encode()).hexdigest() != digest:
@@ -195,7 +198,7 @@ def _validate(p, ingredients, paths, sources):
         raise ValueError(f"{p.id}: sensory claim on missing filling")
     complete = p.coverage == "complete"
     required_roles = {"filled": {"filling"}, "coated": {"coating"}}.get(p.form, set())
-    if set(p.methods) & {"deep_fried", "pan_fried", "tempered"}:
+    if set(p.methods) & {"deep_fried", "pan_fried", "tempered", "oiled_mould"}:
         required_roles.add("oil")
     if complete and (unresolved or not roles & {"base", "batter"} or not roles >= required_roles):
         raise ValueError(f"{p.id}: incomplete ingredient coverage")
@@ -213,6 +216,7 @@ class Catalog:
     preparations: Mapping[str, Preparation]
     ingredient_names: Mapping[str, str]
     dish_names: Mapping[str, str]
+    preparation_names: Mapping[str, str]
     composition: Mapping[str, Composition]
 
     def ingredient(self, term):
@@ -237,7 +241,10 @@ class Catalog:
         return composition.status(key)
 
     def variants(self, name):
-        dish = self.dish_names.get(normalize(name))
+        term = normalize(name)
+        if term in self.preparation_names:
+            return (self.preparations[self.preparation_names[term]],)
+        dish = self.dish_names.get(term)
         return tuple(p for p in self.preparations.values() if p.dish == dish)
 
     def summary(self):
@@ -262,7 +269,7 @@ class Catalog:
         family = next(f for f in self.manifest.families if f.id == dish.family)
         composition = self.composition[key]
         claims = {c.dimension: c.model_dump(mode="json") for c in p.sensory}
-        sources = {p.source, dish.source, *(a.source for a in dish.aliases),
+        sources = {p.source, dish.source, *(a.source for a in (*dish.aliases, *p.aliases)),
                    *(part.source for part in p.components),
                    *(source for claim in p.sensory for source in claim.sources)}
         return {
@@ -270,7 +277,7 @@ class Catalog:
             "release": self.manifest.release,
             "family": family.name,
             "dish": dish.model_dump(mode="json"),
-            "preparation": p.model_dump(mode="json"),
+            "preparation": p.model_dump(mode="json", exclude=set() if p.aliases else {"aliases"}),
             "bands": {d: claims.get(d, {}).get("band", "unknown") for d in get_args(Dimension)},
             "present": sorted(composition.present),
             "unresolved": sorted(composition.unresolved),
@@ -281,8 +288,22 @@ class Catalog:
 def load(folder: Path = PILOT) -> Catalog:
     """Validate before returning. A failed load cannot change a previously loaded snapshot."""
     m = _parse(Manifest, (folder / "manifest.json").read_text(encoding="utf-8"), "manifest.json")
-    ingredients = _rows(folder, "ingredients.jsonl", Ingredient, m.ingredient_count, m.ingredients_sha256)
-    preparations = _rows(folder, "preparations.jsonl", Preparation, m.preparation_count, m.preparations_sha256)
+    # Version 1.1 is append-only. Never follow a path supplied by a manifest.
+    # Counts and fingerprints cover the full logical streams, including the pilot.
+    extend = m.schema_version == "1.1"
+    if extend:
+        parent = _parse(Manifest, (PILOT / "manifest.json").read_text(encoding="utf-8"), "pilot")
+        if (parent.schema_version != "1.0" or m.parent != parent.release
+                or m.release == parent.release):
+            raise ValueError("invalid pilot parent or release")
+        m = m.model_copy(update={field: getattr(parent, field) + getattr(m, field)
+                                 for field in ("families", "dishes", "sources")})
+    ingredients = _rows(folder, "ingredients.jsonl", Ingredient, m.ingredient_count,
+                        m.ingredients_sha256, extend_pilot=extend)
+    preparations = _rows(folder, "preparations.jsonl", Preparation, m.preparation_count,
+                         m.preparations_sha256, extend_pilot=extend)
+    if not extend and any(p.aliases or "oiled_mould" in p.methods for p in preparations):
+        raise ValueError("preparation aliases and oiled moulds require schema 1.1")
     all_rows = (*m.families, *m.dishes, *ingredients, *preparations)
     _unique((r.id for r in (*all_rows, *m.sources)), "stable ID")
     _unique((s.url for s in m.sources), "source URL")
@@ -309,5 +330,12 @@ def load(folder: Path = PILOT) -> Catalog:
     by_id = {i.id: i for i in ingredients}
     paths = _expand(by_id)
     composition = {p.id: _validate(p, by_id, paths, sources) for p in preparations}
+    ingredient_names = _names(ingredients, sources)
+    dish_names = _names(m.dishes, sources)
+    # Only explicitly indexed variants narrow a dish query to one formulation.
+    preparation_names = _names((p for p in preparations if p.aliases), sources)
+    if (dish_names.keys() & preparation_names.keys() or
+            ingredient_names.keys() & (dish_names.keys() | preparation_names.keys())):
+        raise ValueError("ambiguous alias across identities")
     return Catalog(m, MappingProxyType(by_id), MappingProxyType({p.id: p for p in preparations}),
-                   _names(ingredients, sources), _names(m.dishes, sources), MappingProxyType(composition))
+                   ingredient_names, dish_names, preparation_names, MappingProxyType(composition))

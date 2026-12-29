@@ -1,0 +1,5 @@
+{"id":"green_gram","name":"green gram","policy":"category","aliases":[{"value":"moong","language":"en","source":"beans","kind":"attested"}]}
+{"id":"whole_moong","name":"whole green moong","policy":"plant","categories":["green_gram"],"aliases":[{"value":"whole green gram","language":"en","source":"beans","kind":"attested"},{"value":"whole moong","language":"en","source":"beans","kind":"attested"},{"value":"పెసలు","language":"te","source":"attu_te","kind":"attested"},{"value":"pesalu","language":"te-Latn","source":"attu_te","kind":"transliteration"}]}
+{"id":"split_moong","name":"split moong","policy":"plant","categories":["green_gram"]}
+{"id":"carrot","name":"carrot","policy":"plant","aliases":[{"value":"క్యారెట్","language":"te","source":"attu_te","kind":"attested"},{"value":"kyaret","language":"te-Latn","source":"attu_te","kind":"transliteration"}]}
+{"id":"dosa_batter","name":"dosa batter","policy":"unresolved"}

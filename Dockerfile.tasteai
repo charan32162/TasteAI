@@ -18,7 +18,7 @@ RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt \
 
 COPY tasteai/*.py ./tasteai/
 COPY tasteai/knowledge ./tasteai/knowledge
-RUN python -m tasteai.knowledge
+RUN python -m tasteai.knowledge && python -m tasteai.knowledge --directory tasteai/knowledge/candidate
 COPY tasteai/alembic.ini ./tasteai/alembic.ini
 COPY tasteai/migrations ./tasteai/migrations
 COPY tasteai/web ./tasteai/web

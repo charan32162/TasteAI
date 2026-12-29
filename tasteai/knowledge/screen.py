@@ -5,9 +5,15 @@ from dataclasses import dataclass
 
 from ..budget import price_allowed
 from ..eligibility import preparation_supported, title_supported
-from ..food_request import FoodIntent
+from ..food_request import FoodIntent, split_exclusions
 from . import Catalog, normalize
 from .schema import Preparation
+
+# Oiled wells do not establish immersion frying, but cannot support a
+# blanket no-frying claim. Classify every stage before proving any method.
+_FRYING = {"deep_fried", "pan_fried", "tempered", "sauteed", "oiled_mould"}
+_OTHER_STAGES = {"soaked", "blanched", "marinated", "fermented", "baked",
+                 "griddled", "steamed", "grilled", "boiled"}
 
 
 @dataclass(frozen=True)
@@ -24,9 +30,9 @@ class Screening:
 def _method_evidence(p: Preparation):
     methods = set(p.methods)
     return {
-        "preparation_complete": p.methods_complete,
+        "preparation_complete": p.methods_complete and methods <= _FRYING | _OTHER_STAGES,
         "deep_fried": "deep_fried" in methods,
-        "fried": bool(methods & {"deep_fried", "pan_fried", "tempered", "sauteed"}),
+        "fried": bool(methods & _FRYING),
         **{key: key in methods for key in ("baked", "grilled", "steamed")},
     }
 
@@ -55,7 +61,8 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
     p = catalog.preparations[key]
     composition = catalog.composition[key]
     blockers = []
-    if request.contradictions or request.unsupported_constraints:
+    text = f" {normalize(request.target_text)} "
+    if request.contradictions or request.unsupported_constraints or " oil free " in text:
         blockers.append("clarification_required")
     if p.review == "disputed":
         blockers.append("disputed")
@@ -66,9 +73,12 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
     if request.cuisine or intent.get("south_indian"):
         # Dish-level associations do not establish variant-specific geography.
         blockers.append("cuisine_unverified")
-    text = f" {normalize(request.target_text)} "
-    named = {dish for name, dish in catalog.dish_names.items() if f" {name} " in text}
-    if not title_supported(p.name, intent) or named and named != {p.dish}:
+    # Resolve dish and variant names only outside negative operands.
+    _, positive = split_exclusions(request.target_text, catalog)
+    title = f" {normalize(positive)} "
+    named = {dish for name, dish in catalog.dish_names.items() if f" {name} " in title}
+    variants = {pid for name, pid in catalog.preparation_names.items() if f" {name} " in title}
+    if (not title_supported(p.name, intent) or named - {p.dish} or variants - {key}):
         blockers.append("dish")
 
     diets = {d.replace("-", "_") for d in request.dietary_requirements}
