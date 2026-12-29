@@ -15,7 +15,29 @@ python -m unittest tasteai.tests.test_food_knowledge tasteai.tests.test_referenc
 
 The first command validates the entire snapshot and prints counts. The second prints one formulation, its ingredient paths, sources and sensory bands. The third inspects both variants. Deep frying blocks the first, and incomplete egg evidence blocks the second. A pending review always leaves `recipe_eligible` false, even with an empty list of blockers. The check uses the existing request parser and its supported mandatory fields. Exact multilingual lookups do not imply general Telugu sentence understanding.
 
-## Scope and attribution
+## Opt-in regional candidate
+
+Version 1.1.0 extends the frozen 1.0.0 pilot with four pending preparations. To inspect it offline, use
+
+```sh
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate --show Pesarattu --check "Pesarattu with green gram without onion"
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate --show p10 --check "Gunta Ponganalu with no deep frying"
+```
+
+In Python, use `catalog = load(CANDIDATE)`, then `parse_intent(query, catalog=catalog)` and `screen(catalog, key, intent)` with that same object. A dish lookup returns both Pesarattu variants. An indexed preparation name such as `ulli pesarattu` selects only the onion variant. A successful structural check still requires an accepted review. The application keeps the original pilot vocabulary and separate demo catalog.
+
+| ID | Selected evidence | Limits |
+|---|---|---|
+| p07, p08 | [Dassana Amit](https://www.vegrecipesofindia.com/moong-dal-dosa-pesarattu-a-cripsy-dosa-made-from-moong-dal/) describes an immediately used, soaked whole green gram batter with optional rice. Both selections include rice. Both use paper towel application and the oil option throughout. [Nandita Iyer](https://www.saffrontrail.com/pesarattu/) identifies sunflower as a suitable griddle oil. | Sunflower is a curated choice. No ghee, cut-onion pan rub, corrective flour, hing, filling or sides. Only p08 adds chopped onion on the griddle. The plain version has no onion in the batter, seasoning or garnish. No shared-kitchen assurance. |
+| p09 | [Swasthi Shreekanth](https://www.indianhealthyrecipes.com/andhra-special-crispy-punugulu-punukkulu-urad-dal-bonda/) gives a from-scratch rice and urad option. Select fermentation, ginger, onion and deep frying. | No corrective thickener. Frying oil source unresolved. The instant version and other pulse bases are separate. |
+| p10 | [Samatha J, TV9 Telugu](https://tv9telugu.com/photo-gallery/gunta-ponganalu-recipe-easy-homemade-breakfast-in-10-mins-1946040.html) lists dosa batter, carrot, onion, green chilli, salt and oil in mould wells. | Batter constituents, fermentation, earlier cooking and oil source are unresolved. The visible stage cannot prove absence of earlier frying or tempering. |
+
+The `oiled_mould` stage prevents a blanket no-frying claim. With complete method evidence it can meet a no-deep-frying constraint if no other stage involves deep frying. Incomplete methods block both restrictions. A mould supplies no evidence of lower oiliness, an oil-free formulation or a specific sensory band. Shallow frying cannot be inferred from the pan shape. Unrecognized mandatory methods require clarification.
+
+Schema 1.1 stores additions only in `candidate/`. The loader reads the packaged pilot first and appends candidate families, dishes, sources and rows. Parent selection is fixed to the packaged pilot. Each candidate count and SHA-256 covers the combined pilot and addition JSONL stream in that order, UTF-8 with LF endings including both final newlines. Alias and ingredient graph validation run on the combined snapshot. Edit only the additions. The standalone instructions below describe schema 1.0.
+
+## Pilot scope and attribution
 
 | ID | Primary reference | Formulation and limits |
 | --- | --- | --- |
