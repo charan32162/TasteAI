@@ -14,6 +14,7 @@ from .schema import Dimension, Ingredient, Manifest, Preparation
 
 PILOT = Path(__file__).with_name("pilot")
 CANDIDATE = Path(__file__).with_name("candidate")
+BATCH2 = Path(__file__).with_name("candidate_1_2")
 
 
 def normalize(text: str) -> str:
@@ -45,28 +46,34 @@ def _parse(model, line, context):
         raise ValueError(f"{context}: {exc}") from exc
 
 
-def _rows(folder, filename, model, expected_count, digest, *, extend_pilot):
-    content = (folder / filename).read_text(encoding="utf-8")
-    if extend_pilot:
-        content = (PILOT / filename).read_text(encoding="utf-8") + content
-    rows = tuple(_parse(model, line, f"{filename}:{i}")
-                 for i, line in enumerate(content.splitlines(), 1))
-    if len(rows) != expected_count or hashlib.sha256(content.encode()).hexdigest() != digest:
-        raise ValueError(f"{filename}: count or fingerprint mismatch")
+def _rows(layers, kind, model):
+    """Check every cumulative fingerprint, including the packaged parents."""
+    rows = []
+    digest = hashlib.sha256()
+    for folder, manifest in layers:
+        path = folder / f"{kind}s.jsonl"
+        content = path.read_text(encoding="utf-8")
+        digest.update(content.encode())
+        rows.extend(_parse(model, line, f"{path.name}:{i}")
+                    for i, line in enumerate(content.splitlines(), 1))
+        if (len(rows) != getattr(manifest, f"{kind}_count") or
+                digest.hexdigest() != getattr(manifest, f"{kind}s_sha256")):
+            raise ValueError(f"{path.name}: count or fingerprint mismatch")
     return rows
 
 
-def _names(rows, sources):
+def _names(rows, sources, extra=None):
     result = {}
     for row in rows:
-        for alias in row.aliases:
+        aliases = row.aliases + (extra.get(row.id, ()) if extra else ())
+        for alias in aliases:
             source = sources.get(alias.source)
             if not source or source.purpose != "terminology" or row.id not in source.applies_to:
                 raise ValueError(f"{row.id}: invalid alias source {alias.source}")
             telugu = any("\u0c00" <= c <= "\u0c7f" for c in alias.value)
             if telugu != (alias.language == "te"):
                 raise ValueError(f"{row.id}: alias script mismatch")
-        for spelling in (row.name, *(a.value for a in row.aliases)):
+        for spelling in (row.name, *(a.value for a in aliases)):
             key = normalize(spelling)
             if not key or key in result:
                 raise ValueError(f"{row.id}: empty or ambiguous alias {spelling}")
@@ -198,7 +205,7 @@ def _validate(p, ingredients, paths, sources):
         raise ValueError(f"{p.id}: sensory claim on missing filling")
     complete = p.coverage == "complete"
     required_roles = {"filled": {"filling"}, "coated": {"coating"}}.get(p.form, set())
-    if set(p.methods) & {"deep_fried", "pan_fried", "tempered", "oiled_mould"}:
+    if set(p.methods) & {"deep_fried", "pan_fried", "tempered", "oiled_mould", "pan_cooked"}:
         required_roles.add("oil")
     if complete and (unresolved or not roles & {"base", "batter"} or not roles >= required_roles):
         raise ValueError(f"{p.id}: incomplete ingredient coverage")
@@ -234,6 +241,12 @@ class Catalog:
                 return "present"
             return "absent" if composition.complete else "unknown"
         key = self.ingredient(term)
+        if key == "cooking_oil" and composition.present & {"vegetable_oil", "frying_oil", "unspecified_oil"}:
+            return "present"
+        if key in {"whole_urad", "split_urad"} and "urad" in composition.present and not (
+                composition.present & {"whole_urad", "split_urad", "urad_flour"}):
+            # Earlier recipes name urad without resolving the form.
+            return "unknown"
         if not key:
             if name in MEAT_PROTEINS and composition.complete and "meat" not in composition.policies:
                 return "absent"
@@ -285,25 +298,39 @@ class Catalog:
         }
 
 
+def _layers(folder):
+    """Follow only the two pinned package locations, never a manifest path."""
+    def read(root):
+        return _parse(Manifest, (root / "manifest.json").read_text(encoding="utf-8"), "manifest.json")
+
+    m = read(folder)
+    layers = [(folder, m)]
+    if m.schema_version == "1.2":
+        layers.insert(0, (CANDIDATE, read(CANDIDATE)))
+    if m.schema_version != "1.0":
+        layers.insert(0, (PILOT, read(PILOT)))
+    for i, (_, part) in enumerate(layers):
+        if i and (part.parent != layers[i - 1][1].release or not part.release.startswith(f"1.{i}.")):
+            raise ValueError("invalid snapshot parent or release")
+        if part.schema_version != f"1.{i}" or (i < len(layers) - 1 and part.release != f"1.{i}.0"):
+            raise ValueError("invalid packaged parent")
+        if i < 2 and part.ingredient_aliases:
+            raise ValueError("extended aliases require schema 1.2")
+    return layers
+
+
 def load(folder: Path = PILOT) -> Catalog:
     """Validate before returning. A failed load cannot change a previously loaded snapshot."""
-    m = _parse(Manifest, (folder / "manifest.json").read_text(encoding="utf-8"), "manifest.json")
-    # Version 1.1 is append-only. Never follow a path supplied by a manifest.
-    # Counts and fingerprints cover the full logical streams, including the pilot.
-    extend = m.schema_version == "1.1"
-    if extend:
-        parent = _parse(Manifest, (PILOT / "manifest.json").read_text(encoding="utf-8"), "pilot")
-        if (parent.schema_version != "1.0" or m.parent != parent.release
-                or m.release == parent.release):
-            raise ValueError("invalid pilot parent or release")
-        m = m.model_copy(update={field: getattr(parent, field) + getattr(m, field)
-                                 for field in ("families", "dishes", "sources")})
-    ingredients = _rows(folder, "ingredients.jsonl", Ingredient, m.ingredient_count,
-                        m.ingredients_sha256, extend_pilot=extend)
-    preparations = _rows(folder, "preparations.jsonl", Preparation, m.preparation_count,
-                         m.preparations_sha256, extend_pilot=extend)
-    if not extend and any(p.aliases or "oiled_mould" in p.methods for p in preparations):
+    layers = _layers(folder)
+    m = layers[-1][1]
+    m = m.model_copy(update={field: tuple(row for _, part in layers for row in getattr(part, field))
+                             for field in ("families", "dishes", "sources")})
+    ingredients = _rows(layers, "ingredient", Ingredient)
+    preparations = _rows(layers, "preparation", Preparation)
+    if m.schema_version == "1.0" and any(p.aliases or "oiled_mould" in p.methods for p in preparations):
         raise ValueError("preparation aliases and oiled moulds require schema 1.1")
+    if m.schema_version != "1.2" and any(set(p.methods) & {"ground", "pan_cooked"} for p in preparations):
+        raise ValueError("grinding and pan cooking require schema 1.2")
     all_rows = (*m.families, *m.dishes, *ingredients, *preparations)
     _unique((r.id for r in (*all_rows, *m.sources)), "stable ID")
     _unique((s.url for s in m.sources), "source URL")
@@ -330,7 +357,11 @@ def load(folder: Path = PILOT) -> Catalog:
     by_id = {i.id: i for i in ingredients}
     paths = _expand(by_id)
     composition = {p.id: _validate(p, by_id, paths, sources) for p in preparations}
-    ingredient_names = _names(ingredients, sources)
+    _unique((group.id for group in m.ingredient_aliases), "ingredient alias target")
+    extra = {group.id: group.aliases for group in m.ingredient_aliases}
+    if extra.keys() - by_id.keys():
+        raise ValueError("unknown ingredient alias target")
+    ingredient_names = _names(ingredients, sources, extra)
     dish_names = _names(m.dishes, sources)
     # Only explicitly indexed variants narrow a dish query to one formulation.
     preparation_names = _names((p for p in preparations if p.aliases), sources)

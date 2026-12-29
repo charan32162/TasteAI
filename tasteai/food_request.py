@@ -209,6 +209,8 @@ def _requirements(text, proteins, catalog):
                         compounds.add(part)
                 else:
                     unsupported.add("unverified required ingredient")
+            elif part == "fermented" and catalog is not None and catalog.manifest.schema_version == "1.2":
+                methods.add(part)
             elif part in _METHODS:
                 methods.add(_METHODS[part])
             elif part in _TRAITS:
@@ -234,7 +236,8 @@ def _dish_suffix(clause, catalog):
     for gap in re.finditer(r",\s*|\s+", clause):
         tail = normalize(clause[gap.end():])
         if not (_DISH_TERM.fullmatch(tail.removeprefix("plain ")) or
-                tail in catalog.dish_names or tail in catalog.preparation_names):
+                tail in catalog.dish_names or tail in catalog.preparation_names or
+                tail.removeprefix("plain ") in catalog.dish_names):
             continue
         if catalog.ingredient(tail):
             # A dual-use name such as poha can still belong to the list.
@@ -316,6 +319,15 @@ def parse_intent(query: str, budget_max: int | None = None, *,
         alias: protein for protein, aliases in protein_aliases.items() for alias in aliases
     }
     required, methods, mandatory, unsupported_terms, compounds = _requirements(text, alias_to_protein, catalog)
+    if catalog is not None and catalog.manifest.schema_version == "1.2":
+        # These stage claims are available only in explicit offline inspection.
+        if re.search(r"\b(?:non[- ]?|un|not |no |without |avoid )(?:ferment(?:ed|ation)|steam(?:ed|ing))\b", text):
+            unsupported_terms.add("unverified negative method")
+        else:
+            methods.update(re.findall(r"\b(?:steamed|fermented)\b", text))
+        if re.search(r"\b(?:rava|instant|wheat|millet) idl[yi]\b|\b(?:perugu|dahi) (?:garelu|vada)\b",
+                     text.replace("-", " ")):
+            unsupported_terms.add("unverified dish variant")
     # A standalone adjective is binding even outside a "must be" list.
     text, non_fried = re.subn(r"\bnon[- ]fried\b", " ", text)
     if non_fried:
