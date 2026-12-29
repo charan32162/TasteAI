@@ -47,6 +47,53 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_standalone_mandatory_clauses_are_not_dish_names(self):
+        from tasteai.tests.test_engine import dish
+
+        items = [
+            dish("cooked", "Rice Bowl", ingredients=["rice", "onion"],
+                 attributes={"preparation_complete": True, "steamed": True}),
+            dish("other", "Chilli Gobi", ingredients=["cauliflower", "garlic"]),
+        ]
+        with patch("tasteai.app.catalog_rows", return_value=items):
+            for query in ("must be steamed", "steamed only", "must contain rice and onion",
+                          "must include biyyam and onion", "with బియ్యం and onion"):
+                with self.subTest(query=query):
+                    data = self.client.post("/api/v1/food/search", json={"query": query}).json()
+                    self.assertEqual([r["dish_id"] for r in data["recommendations"]], ["cooked"])
+
+    def test_mandatory_request_results_and_clarifications(self):
+        from tasteai.tests.test_engine import dish
+
+        items = [
+            dish("rice", "Plain Dosa", ingredients=["rice", "onion"]),
+            dish("both", "Ghee Dosa", ingredients=["rice", "ghee", "onion", "garlic"]),
+            dish("compound", "Coconut Dosa", ingredients=["rice", "coconut milk"]),
+            dish("split", "Other Dosa", ingredients=["rice", "coconut", "milk"]),
+            dish("fried", "Gobi 65", ingredients=["cauliflower", "garlic"],
+                 attributes={"preparation_complete": True, "fried": True, "deep_fried": True}),
+        ]
+        with patch("tasteai.app.catalog_rows", return_value=items):
+            for query, expected in (
+                ("Dosa must include rice and ghee", {"both"}),
+                ("Dosa must include ghee and rice", {"both"}),
+                ("Dosa with onion and garlic", {"both"}),
+                ("Dosa must contain rice, coconut milk", {"compound"}),
+                ("Dosa with garlic and rice without ghee", set()),
+                ("Gobi 65 must include garlic and onion", set()),
+                ("Gobi 65 must be soft", set()),
+                ("Gobi 65 must be non-fried", set()),
+            ):
+                with self.subTest(query=query):
+                    response = self.client.post("/api/v1/food/search", json={"query": query})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual({r["dish_id"] for r in response.json()["recommendations"]}, expected)
+            for tail in ("must contain dragonfruit", "must be air fried", "must be less oily"):
+                data = self.client.post("/api/v1/food/search", json={"query": "Gobi 65 " + tail}).json()
+                self.assertFalse(data["recommendations"])
+                self.assertTrue(data["intent"]["unsupported_constraints"])
+                self.assertTrue(data["clarification"])
+
     def test_reference_search_filters_actual_dishes_and_honors_equality(self):
         from tasteai.tests.test_engine import dish
 

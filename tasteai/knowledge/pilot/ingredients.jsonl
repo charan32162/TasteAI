@@ -30,8 +30,8 @@
 {"id":"wheat","name":"wheat","policy":"plant"}
 {"id":"wheat_flour","name":"wheat flour","policy":"compound","aliases":[{"value":"maida","language":"en","source":"eng","kind":"attested"}],"includes":["wheat"]}
 {"id":"coconut_milk","name":"coconut milk","policy":"compound","includes":["coconut"]}
-{"id":"coconut_oil","name":"coconut oil","policy":"compound","includes":["coconut","vegetable_oil"]}
-{"id":"sunflower_oil","name":"sunflower oil","policy":"compound","includes":["sunflower","vegetable_oil"]}
+{"id":"coconut_oil","name":"coconut oil","policy":"compound","includes":["coconut"],"categories":["vegetable_oil"]}
+{"id":"sunflower_oil","name":"sunflower oil","policy":"compound","includes":["sunflower"],"categories":["vegetable_oil"]}
 {"id":"yogurt","name":"yogurt","policy":"compound","includes":["milk"]}
 {"id":"rice_flour","name":"rice flour","policy":"compound","includes":["rice"]}
 {"id":"poha","name":"poha","policy":"compound","includes":["rice"]}

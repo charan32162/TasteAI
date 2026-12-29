@@ -1,5 +1,6 @@
 """One validated intent for catalog, evidence, agent and retrieval consumers."""
 import re
+from functools import lru_cache
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -109,6 +110,93 @@ def _incomplete_instruction(text: str) -> bool:
         r"\s*(?=$|[,.;!?\x00])", text))
 
 
+@lru_cache(maxsize=1)
+def _ingredient_names():
+    # Load on first use, after the eligibility and parser modules are initialized.
+    # Only the validated vocabulary crosses into request parsing.
+    from .knowledge import load
+
+    catalog = load()
+    return {name: catalog.ingredients[key].name for name, key in catalog.ingredient_names.items()}
+
+
+def _ingredient(term, proteins):
+    from .knowledge import normalize
+
+    name = normalize(term)
+    if name in proteins:
+        return proteins[name]
+    if name in {"butter", "cheese"}:  # Existing demo terms outside the pilot.
+        return name
+    names = _ingredient_names()
+    if name in names:
+        return names[name]
+    if name == "potatoes":
+        return "potato"
+    if name.endswith("s"):
+        return names.get(name[:-1])
+    return None
+
+
+_REQUIREMENT = re.compile(r"\b(?:must(?:\s+(?:include|contain|have|be|stay))?|with|only)\b")
+_END_REQUIREMENT = re.compile(
+    r"[\x00.;!?—–]|\b(?:without|avoid|no|not|never|don't|do not|but|please|"
+    r"keep|retain|preserve|instead|for|suggest|give|show)\b"
+)
+_SEPARATOR = re.compile(r"\s*(?:,\s*(?:and\b)?|&|\band\b|\bplus\b)\s*")
+_DIET_OR_CUISINE = {*SUPPORTED_DIETARY_TERMS, "non-veg", "non-vegetarian", "south indian"}
+_METHODS = {"steamed": "steamed", "grilled": "grilled", "baked": "baked",
+            "non-fried": "no_frying", "non fried": "no_frying"}
+_TRAITS = {"crispy": ("crunch", "high"), "crunchy": ("crunch", "high"),
+           "spicy": ("spice", "high"), "mild": ("spice", "low"), "soft": ("softness", "high")}
+
+
+def _requirements(text, proteins):
+    """Consume each coordinated operand up to the next instruction or price."""
+    required, methods, attributes, unsupported = set(), set(), {}, set()
+    markers = list(_REQUIREMENT.finditer(text))
+    for index, marker in enumerate(markers):
+        cue = marker.group()
+        stop = markers[index + 1].start() if index + 1 < len(markers) else len(text)
+        end = _END_REQUIREMENT.search(text, marker.end(), stop)
+        clause = text[marker.end():end.start() if end else stop].strip()
+        follows = end.group() not in ".;!?" if end else stop < len(text)
+        if follows:
+            clause = re.sub(r"(?:,\s*)?(?:\band|[,&])$", "", clause).strip()
+        ingredients = cue in {"with", "must include", "must contain", "must have"}
+        if cue == "with" and clause in {"something new", "something different"}:
+            continue
+        if cue == "must":
+            unsupported.add("incomplete restriction")
+            continue
+        for index_in_list, part in enumerate(_SEPARATOR.split(clause)):
+            if part in _DIET_OR_CUISINE and (not ingredients or index_in_list):
+                # These constraints have dedicated fields in FoodIntent.
+                continue
+            if cue == "only":
+                # The ordinary protein pass handles the noun in "only grilled chicken".
+                modifier, _, noun = part.partition(" ")
+                if noun in proteins:
+                    part = modifier
+            if ingredients:
+                term = _ingredient(re.sub(r"^(?:some|an?|the)\s+", "", part), proteins)
+                if term:
+                    required.add(term)
+                else:
+                    unsupported.add("unverified required ingredient")
+            elif part in _METHODS:
+                methods.add(_METHODS[part])
+            elif part in _TRAITS:
+                feature, direction = _TRAITS[part]
+                if feature in attributes and attributes[feature] != direction:
+                    unsupported.add("unverified required attribute")
+                attributes[feature] = direction
+            else:
+                # Never accept a recognized prefix while dropping an unknown tail.
+                unsupported.add("unverified required attribute")
+    return required, methods, attributes, unsupported
+
+
 def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     text = query.lower().replace("’", "'").replace(_PRICE, " ")
     text = re.sub(r"\s+", " ", re.sub(r"[()]", ", ", text)).strip()
@@ -123,31 +211,16 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     text = re.sub(r"\b(?:i want|give me|suggest)\s+(?:an?\s+)?(?=(?:vegan|vegetarian|veg)\b)", "", text)
     text = re.sub(r"\b(?:alternative|substitute|replacement)\b", " ", text)
     text = re.sub(r"\b(?:for this meal|just this time|today|for now)\b", " ", text)
-    prep = []
-    for label, pattern in (
-        ("no_deep_frying", r"\b(?:no|avoid|without|not)\s+deep[- ]fr(?:y|ying|ied)\b"),
-        ("no_frying", r"\b(?:no|avoid|without|not)\s+fr(?:y|ying|ied)\b"),
-    ):
-        text, found = re.subn(pattern, " ", text)
-        if found:
-            prep.append(label)
-    for method in ("steamed", "baked", "grilled"):
-        text, found = re.subn(rf"\b(?:(?:must be|only)\s+{method}|{method}\s+only)\b", " ", text)
-        if found:
-            prep.append(method)
     text = re.sub(r"\b(?:exclude|excluding|except(?: for)?|skip|hold the|remove)\b", "avoid", text)
     text = re.sub(r"\b(paneer|garlic|onion)-free\b", r"without \1", text)
     text = re.sub(r"\b([a-z]+)\s+(?:lekunda|vaddu)\b", r"without \1. ", text)
-    incomplete = bool(reference) and _incomplete_instruction(text)
-    text = re.sub(r"\s+", " ", text.replace(_PRICE, " "))
-    target_text = text.strip()
-    minimum, budget, budget_target = bounds.minimum, bounds.maximum, bounds.target
-    invalid_budget = bounds.invalid
-    text = re.sub(r",\s*(?:suggest|show|recommend)\b", ". ", text)
-    text = re.sub(r"\b(?:no|avoid|without|never|not|don't want|do not want)\s+non[- ]?veg(?:etarian)?\b", "vegetarian", text)
-    non_veg = bool(NON_VEG.search(text))
-    text = NON_VEG.sub(" ", text)
     text = re.sub(r"\b([a-z]+)\s+nahi\s+chahiye\b", r"without \1. ", text)
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"\bmust not (?:contain|include|have)\b", "without", text)
+    text = re.sub(r"\b(?:must not be|must be not) (?=(?:deep[- ])?fried\b)", "not ", text)
+    text = re.sub(r"\b(?:must be )?(steamed|baked|grilled) only\b", r"only \1", text)
+    text = re.sub(r"\bbut also\b", "and", text)
+    incomplete = _incomplete_instruction(text)
     protein_aliases = {
         "chicken": ("chicken", "chickens"), "fish": ("fish",),
         "egg": ("egg", "eggs"), "paneer": ("paneer",), "tofu": ("tofu",),
@@ -159,6 +232,23 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     alias_to_protein = {
         alias: protein for protein, aliases in protein_aliases.items() for alias in aliases
     }
+    required, methods, mandatory, unsupported_terms = _requirements(text, alias_to_protein)
+    for label, pattern in (
+        ("no_deep_frying", r"\b(?:no|avoid|without|not)\s+deep[- ]fr(?:y|ying|ied)\b"),
+        ("no_frying", r"\b(?:no|avoid|without|not)\s+fr(?:y|ying|ied)\b"),
+    ):
+        text, found = re.subn(pattern, " ", text)
+        if found:
+            methods.add(label)
+    prep = sorted(methods)
+    text = re.sub(r"\s+", " ", text.replace(_PRICE, " "))
+    target_text = text.strip()
+    minimum, budget, budget_target = bounds.minimum, bounds.maximum, bounds.target
+    invalid_budget = bounds.invalid
+    text = re.sub(r",\s*(?:suggest|show|recommend)\b", ". ", text)
+    text = re.sub(r"\b(?:no|avoid|without|never|not|don't want|do not want)\s+non[- ]?veg(?:etarian)?\b", "vegetarian", text)
+    non_veg = bool(NON_VEG.search(text))
+    text = NON_VEG.sub(" ", text)
     protein_terms = "|".join(
         re.escape(alias) for alias in sorted(alias_to_protein, key=len, reverse=True)
     )
@@ -219,7 +309,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
             phrase = re.sub(r"^any\s+", "", part.strip())
             quality = re.sub(r"^(?:anything |something )?too ", "", phrase)
             if phrase and quality not in excluded_phrases and (aversion or phrase not in alias_to_protein):
-                avoid.append(phrase)
+                avoid.append(_ingredient_names().get(phrase, phrase))
     # A comma-separated follow-up can revise a soft spice preference.
     spice_text = next((part for part in reversed(text.split(",")) if re.search(
         r"\b(?:spicy|spice|hot|chilli|chili|teekha|mild)\b", part)), text)
@@ -246,7 +336,7 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
         attribute_targets["crunch"] = "high"
     if re.search(r"\b(?:filling|hearty|substantial|big portion|hungry|pet bharne wala)\b", text):
         attribute_targets["portion_size"] = "high"
-    unsupported = sorted({
+    unsupported = sorted(unsupported_terms | {
         match.group(0).strip()
         for pattern in UNSUPPORTED_DIETARY_PATTERNS
         for match in re.finditer(pattern, text)
@@ -298,29 +388,17 @@ def parse_intent(query: str, budget_max: int | None = None) -> dict[str, Any]:
     restaurant_discovery = bool(re.search(r"\b(?:restaurant|restaurants|place to eat|places to eat)\b", text))
     location_requested = bool(re.search(r"\b(?:near me|nearby|around here|close to me|in my area)\b", text))
     understood = bool(
-        prep or non_veg or protein or excluded_proteins or spice or attribute_targets or vegetarian or budget is not None
+        required or mandatory or prep or non_veg or protein or excluded_proteins or spice or attribute_targets or vegetarian or budget is not None
         or budget_target is not None or avoid or adventure or affordable or value_requested
         or unsupported or location_requested
     )
     ambiguous = not understood and bool(text.strip())
-    required = {alias_to_protein[a] for a in protein_pattern.findall(negative_text)}
-    required.update(re.findall(r"\b(?:with|must contain|must include)\s+(?:some\s+)?(onion|garlic|rice|milk|peanuts?|cheese|butter|ghee)\b", negative_text))
-    if reference:
-        for ingredient in re.findall(r"\bmust (?:contain|include)\s+(?:some\s+)?([a-z-]+)", text):
-            if alias_to_protein.get(ingredient, ingredient) not in required:
-                unsupported.append("unverified required ingredient")
-        if re.search(r"\bmust (?:be|stay)\s+(?!(?:crispy|crunchy|mild|spicy|vegan|vegetarian|veg)\b)", text):
-            unsupported.append("unverified required attribute")
+    required.update(alias_to_protein[a] for a in protein_pattern.findall(negative_text))
     if re.search(r"\b(?:or|either)\b", negative_text) and len(required) > 1:
         unsupported.append("ambiguous ingredient alternatives")
-    if required.intersection(avoid) or vegetarian and required.intersection((*MEAT_PROTEINS, "egg")):
+    excluded = {_ingredient(term, alias_to_protein) or term for term in (*avoid, *excluded_proteins)}
+    if required & excluded or vegetarian and required.intersection((*MEAT_PROTEINS, "egg")):
         contradictions.append("ingredient")
-    mandatory = {}
-    traits = r"(?:crispy|crunchy|mild|spicy)"
-    for clause in re.findall(rf"\b(?:must be|must stay|only)\s+({traits}(?:\s+and\s+{traits})*)\b", text):
-        for trait in clause.split(" and "):
-            feature = "crunch" if trait in {"crispy", "crunchy"} else "spice"
-            mandatory[feature] = "low" if trait == "mild" else "high"
     diet = "vegan" if vegan else "vegetarian" if vegetarian else "non-vegetarian" if non_veg else None
     data = {
         "query": query,

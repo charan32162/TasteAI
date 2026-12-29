@@ -57,7 +57,8 @@ class DishIdentity(Identity):
 class Ingredient(Identity):
     policy: Literal["plant", "mineral", "meat", "egg", "dairy", "other_animal",
                     "compound", "category", "unresolved"]
-    includes: tuple[Key, ...] = ()  # Constituent or underlying ingredient, e.g. rice flour -> rice.
+    includes: tuple[Key, ...] = ()  # Actual constituents, e.g. rice flour contains rice.
+    categories: tuple[Key, ...] = ()  # A specific oil belongs to a category without adding another oil.
 
 
 class Component(Record):

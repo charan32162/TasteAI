@@ -16,11 +16,7 @@ from tasteai.knowledge.schema import SensoryClaim
 from tasteai.knowledge.screen import screen
 
 
-class SnapshotTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.catalog = load()
-
+class SnapshotFixture(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -39,6 +35,12 @@ class SnapshotTest(unittest.TestCase):
             (self.root / (name + ".jsonl")).write_text(content, encoding="utf-8")
         (self.root / "manifest.json").write_text(json.dumps(self.manifest), encoding="utf-8")
         return load(self.root)
+
+
+class SnapshotTest(SnapshotFixture):
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog = load()
 
     def test_repeatable_load_and_inventory(self):
         self.assertEqual(self.catalog, self.stage())

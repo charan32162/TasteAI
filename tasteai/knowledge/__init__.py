@@ -71,6 +71,12 @@ def _names(rows, sources):
     return MappingProxyType(result)
 
 
+@dataclass(frozen=True)
+class _Expansion:
+    present: frozenset[str]
+    unresolved: frozenset[str]
+
+
 def _expand(ingredients):
     paths = {}
 
@@ -84,16 +90,26 @@ def _expand(ingredients):
             _unique(item.includes, f"{key} constituent")
             if item.policy != "unresolved" and bool(item.includes) != (item.policy == "compound"):
                 raise ValueError(f"{key}: compound needs an explicit composition")
-            members = {key}
+            _unique(item.categories, f"{key} category")
+            for category in item.categories:
+                if (category not in ingredients or ingredients[category].policy != "category"
+                        or item.policy == "category" or category in item.includes):
+                    raise ValueError(f"{key}: invalid category membership {category}")
+            # Membership establishes presence only. A category selected as an
+            # ingredient is an unresolved choice, even if another path is specific.
+            members = {key, *item.categories}
+            unresolved = {key} if item.policy in {"category", "unresolved"} else set()
             for child in item.includes:
-                members.update(expand(child, trail | {key}))
+                nested = expand(child, trail | {key})
+                members.update(nested.present)
+                unresolved.update(nested.unresolved)
             policies = {ingredients[x].policy for x in members}
             for name in (item.name, *(a.value for a in item.aliases)):
                 if dietary_conflict(name, True, False) and not policies & {"egg", "meat", "unresolved"}:
                     raise ValueError(f"{key}: incompatible vegetarian metadata")
                 if dietary_conflict(name, False, True) and not policies & {"dairy", "other_animal", "unresolved"}:
                     raise ValueError(f"{key}: incompatible vegan metadata")
-            paths[key] = frozenset(members)
+            paths[key] = _Expansion(frozenset(members), frozenset(unresolved))
         return paths[key]
 
     for key in ingredients:
@@ -158,17 +174,14 @@ def _validate(p, ingredients, paths, sources):
             if c.state == "present":
                 roles.add(c.role)
                 selected.add((c.role, key))
-                present.update(paths[key])
-                # A known oil can belong to a category. The bare category
-                # cannot establish which plant supplied the oil.
-                if ingredients[key].policy == "category":
-                    unresolved.add(key)
+                present.update(paths[key].present)
+                unresolved.update(paths[key].unresolved)
             elif c.state == "omitted":
                 omitted.add((c.role, key))
             elif c.state == "absent":
                 absent.add(key)
             elif c.state in {"unknown", "conflicting"}:
-                unresolved.update(paths[key])
+                unresolved.update(paths[key].present)
                 conflict |= c.state == "conflicting"
     if conflict and p.review != "disputed":
         raise ValueError(f"{p.id}: dispute must be quarantined")
@@ -180,7 +193,6 @@ def _validate(p, ingredients, paths, sources):
         raise ValueError(f"{p.id}: plain preparation with filling")
     if "filling" not in roles and any(c.part == "filling" for c in p.sensory):
         raise ValueError(f"{p.id}: sensory claim on missing filling")
-    unresolved.update(k for k in present if ingredients[k].policy == "unresolved")
     complete = p.coverage == "complete"
     required_roles = {"filled": {"filling"}, "coated": {"coating"}}.get(p.form, set())
     if set(p.methods) & {"deep_fried", "pan_fried", "tempered"}:

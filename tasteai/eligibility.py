@@ -109,6 +109,13 @@ MISSING = {"", "unknown", "n/a", "unlisted", "unspecified", "unknown ingredients
 def required_supported(text, required):
     tokens = _catalog_tokens(text)
     for term in required:
+        if " " in term:
+            # Keep compound identities intact, including plant milks. The
+            # separator between two catalog entries is never a word break here.
+            phrase = r"[-\s]+".join(re.escape(word) for word in term.split())
+            if not re.search(rf"\b{phrase}\b", text, re.I):
+                return False
+            continue
         if term == "seafood" and tokens & {"fish", "prawn", "prawns", "shrimp", "crab"}:
             continue
         if term in {"prawns", "shrimp"} and tokens & {"prawn", "prawns", "shrimp", "shrimps"}:

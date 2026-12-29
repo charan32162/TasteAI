@@ -85,7 +85,10 @@ def named_candidates(dishes, intent):
     first = re.sub(r"\b(?:only )?south indian\b", " ", first, flags=re.I)
     if not first or intent["recommendation_mode"] != "auto":
         return dishes, False
-    # Exclusions must never turn into positive search terms.
+    # Constraints are checked during eligibility. Searching for the literal
+    # instruction as a dish name can remove every valid candidate first.
+    if intent["required_ingredients"] or intent["mandatory_attributes"] or intent["preparation_restrictions"]:
+        first = re.split(r"\b(?:must|with|only)\b", first, maxsplit=1, flags=re.I)[0]
     first = re.split(r"\b(?:avoid|remove|never|without|no|exclude|skip|not|don't)\b", first, flags=re.I)[0]
     phrase = extract_requested_dish(first, intent)
     ignored = {"dinner", "lunch", "breakfast", "snack", "dessert", "beverage", "snacks",
