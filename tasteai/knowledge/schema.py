@@ -14,7 +14,7 @@ Band = Literal["unknown", "absent", "not_applicable", "neutral", "low", "moderat
                "high", "very_high", "conflicting"]
 Method = Literal["soaked", "blanched", "marinated", "fermented", "deep_fried", "pan_fried",
                  "tempered", "baked", "griddled", "steamed", "grilled", "boiled", "sauteed",
-                 "oiled_mould"]
+                 "oiled_mould", "ground", "pan_cooked"]
 Diet = Literal["vegetarian", "vegan", "non_vegetarian", "unknown", "conflicting"]
 
 
@@ -148,8 +148,14 @@ class Preparation(Identity):
     decision: Text | None = None
 
 
+class IngredientAliases(Record):
+    """A later vocabulary can name an inherited ingredient without rewriting it."""
+    id: Key
+    aliases: Annotated[tuple[Alias, ...], Field(min_length=1)]
+
+
 class Manifest(Record):
-    schema_version: Literal["1.0", "1.1"]
+    schema_version: Literal["1.0", "1.1", "1.2"]
     release: Annotated[str, StringConstraints(pattern=r"^1\.\d+\.\d+$")]
     parent: Text | None
     rubric: Literal["sensory_v1"]
@@ -158,6 +164,7 @@ class Manifest(Record):
     families: tuple[Named, ...]
     dishes: tuple[DishIdentity, ...]
     sources: tuple[Source, ...]
+    ingredient_aliases: tuple[IngredientAliases, ...] = ()
     ingredient_count: Annotated[int, Field(gt=0)]
     preparation_count: Annotated[int, Field(gt=0)]
     ingredients_sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]

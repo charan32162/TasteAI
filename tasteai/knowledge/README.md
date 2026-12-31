@@ -37,6 +37,30 @@ The `oiled_mould` stage prevents a blanket no-frying claim. With complete method
 
 Schema 1.1 stores additions only in `candidate/`. The loader reads the packaged pilot first and appends candidate families, dishes, sources and rows. Parent selection is fixed to the packaged pilot. Each candidate count and SHA-256 covers the combined pilot and addition JSONL stream in that order, UTF-8 with LF endings including both final newlines. Alias and ingredient graph validation run on the combined snapshot. Edit only the additions. The standalone instructions below describe schema 1.0.
 
+## Batch 2 • opt-in 1.2.0
+
+```sh
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate_1_2
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate_1_2 --show "మినప గారెలు" --check "Onion-free Garelu"
+python -m unittest tasteai.tests.test_regional_batch_two
+```
+
+Use `load(BATCH2)` and supply that catalog to both parsing and screening. The fixed order is packaged pilot → packaged 1.1.0 → selected 1.2.0 directory. Every layer has cumulative counts and SHA-256 digests for the two LF-normalized JSONL streams. Only the additions are stored in the new directory. Each layer must name the preceding release. No manifest provides a filesystem path. Select `load(CANDIDATE)` to reproduce 1.1.0 or `load()` to return to the default. No application settings, database or discovery index change.
+
+The release contains 78 ingredient identities, 135 indexed spellings and 15 pending formulations. The manifest adds scoped terminology to inherited ingredients without rewriting their definitions. A source's `applies_to` identifies the supported subjects. A recipe supplies the selected branch and method evidence. Component locators distinguish explicit ingredients from editorial choices. Terminology sources support names only. Source rights record the use of links and independently worded facts. They grant no license to republish a recipe or its media.
+
+| Preparation | Selected evidence and boundaries |
+|---|---|
+| p11 Sarva Pindi | Usha Rao's pressed dough uses soaked roasted peanuts, sesame and green onion in the herb substitution. Chana dal is an alternate route. The oil on the pan and sheet is unspecified. |
+| p12 Pesara Punukulu | Vismai Food's whole green gram branch uses soda and direct frying. Ginger appears in the method but is missing from the fritter list. Keep it unresolved. Urad in the separate chutney does not establish urad in the fritter. |
+| p13 Fermented Rice Idli | Dassana Amit's rice option uses idli rice, whole hulled urad, poha and fenugreek. The batter is fermented. The mould oil has no named source. This record cannot establish an oil-free option. |
+| p14 Plain Urad Garelu | Swasthi Shreekanth's plain branch uses whole skinned urad. Select refined coconut oil following her dated reply. This specific ingredient choice applies only to this ring. |
+| p15 Masala Vada | Shreekanth's deep-fried chana dal version retains onion, mint and the named spices. The linked paste uses coconut oil. Frying oil remains unresolved. Keep the cinnamon aroma qualitative. |
+
+Methods are recorded from the stated inputs to serving. `ground` is a preparation step. `pan_cooked` describes the pressed dough in an oiled pan. Like oiled wells, it blocks a blanket no-frying request. A no-deep-frying check requires complete stage evidence. Steam alone cannot establish absence of oil. A mandatory fermentation check needs explicit stage evidence. Published crispness without a specified surface stays in the scope note. None of these descriptions supplies a measured band.
+
+An ingredient path can establish a botanical source without identifying a more specific form. Peanut and sesame oils are indexed separately from their source seeds. The broad plant identity does not prove oil use. For partial compositions a missing path remains unknown, even when a particular option was omitted. These checks cannot certify allergen safety.
+
 ## Pilot scope and attribution
 
 | ID | Primary reference | Formulation and limits |

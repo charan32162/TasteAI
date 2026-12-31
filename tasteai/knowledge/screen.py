@@ -9,11 +9,11 @@ from ..food_request import FoodIntent, split_exclusions
 from . import Catalog, normalize
 from .schema import Preparation
 
-# Oiled wells do not establish immersion frying, but cannot support a
+# Oiled wells and pressed dough in an oiled pan cannot support a
 # blanket no-frying claim. Classify every stage before proving any method.
-_FRYING = {"deep_fried", "pan_fried", "tempered", "sauteed", "oiled_mould"}
+_FRYING = {"deep_fried", "pan_fried", "tempered", "sauteed", "oiled_mould", "pan_cooked"}
 _OTHER_STAGES = {"soaked", "blanched", "marinated", "fermented", "baked",
-                 "griddled", "steamed", "grilled", "boiled"}
+                 "griddled", "steamed", "grilled", "boiled", "ground"}
 
 
 @dataclass(frozen=True)
@@ -33,7 +33,8 @@ def _method_evidence(p: Preparation):
         "preparation_complete": p.methods_complete and methods <= _FRYING | _OTHER_STAGES,
         "deep_fried": "deep_fried" in methods,
         "fried": bool(methods & _FRYING),
-        **{key: key in methods for key in ("baked", "grilled", "steamed")},
+        **{key: key in methods for key in ("baked", "grilled", "steamed", "fermented",
+                                           "pan_cooked", "pan_fried")},
     }
 
 
@@ -75,9 +76,9 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
         blockers.append("cuisine_unverified")
     # Resolve dish and variant names only outside negative operands.
     _, positive = split_exclusions(request.target_text, catalog)
-    title = f" {normalize(positive)} "
-    named = {dish for name, dish in catalog.dish_names.items() if f" {name} " in title}
-    variants = {pid for name, pid in catalog.preparation_names.items() if f" {name} " in title}
+    names = catalog.title_mentions(positive, request.required_ingredients)
+    named = {catalog.dish_names[name] for name in names if name in catalog.dish_names}
+    variants = {catalog.preparation_names[name] for name in names if name in catalog.preparation_names}
     if (not title_supported(p.name, intent) or named - {p.dish} or variants - {key}):
         blockers.append("dish")
 
@@ -101,8 +102,12 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
             blockers.append(f"required_unverified:{term}")
 
     methods = _method_evidence(p)
+    if " only steamed " in text and set(p.methods) - {"soaked", "ground", "fermented", "steamed"}:
+        methods["steamed"] = False
     for method in request.preparation_restrictions:
-        if not preparation_supported(methods, method):
+        # Potential frying rules out "no frying" but does not prove "fried".
+        unproven_fry = method == "fried" and not set(p.methods) & {"pan_fried", "deep_fried"}
+        if unproven_fry or not preparation_supported(methods, method):
             blockers.append(f"method_unverified:{method}")
     for feature, direction in request.mandatory_attributes.items():
         if not _meets_band(p, feature, direction, text):

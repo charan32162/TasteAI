@@ -68,6 +68,45 @@ class ApiTests(unittest.TestCase):
             self.assertTrue(clarification)
         self.assertEqual(search("Vegetarian only under ₹200"), baseline)
 
+    def test_batch_two_inspection_keeps_candidate_vocabulary_out_of_discovery(self):
+        from tasteai.food_request import parse_intent
+        from tasteai.knowledge import BATCH2, load
+
+        def search(query):
+            response = self.client.post("/api/v1/food/search", json={"query": query})
+            self.assertEqual(response.status_code, 200)
+            result = response.json()
+            return result["intent"], [d["dish_id"] for d in result["recommendations"]], result["clarification"]
+
+        before = search("Vegetarian only under ₹200")
+        self.assertTrue(before[1])
+        batch = load(BATCH2)
+        for query in ("Dosa with sesame", "Must include nuvvulu", "With శనగపప్పు", "With idli rava"):
+            with self.subTest(query=query):
+                self.assertTrue(parse_intent(query, catalog=batch)["required_ingredients"])
+                intent, dishes, clarification = search(query)
+                self.assertIn("unverified required ingredient", intent["unsupported_constraints"])
+                self.assertFalse(dishes)
+                self.assertTrue(clarification)
+        self.assertEqual(search("Vegetarian only under ₹200"), before)
+
+    def test_method_and_ingredient_share_a_negative_clause(self):
+        from tasteai.tests.test_engine import dish
+
+        stages = {"preparation_complete": True, "deep_fried": False, "fried": False}
+        items = [
+            dish("plain", "Idli", ingredients=["rice"], attributes=stages),
+            dish("greased", "Idli", ingredients=["rice", "coconut oil"], attributes=stages),
+            dish("fried", "Idli", ingredients=["rice"], attributes={**stages, "fried": True}),
+            dish("unknown", "Idli", ingredients=["rice"]),
+        ]
+        with patch("tasteai.app.catalog_rows", return_value=items):
+            for query in ("Idli without frying or oil", "Idli with no oil or frying",
+                          "Idli without oil and no frying"):
+                with self.subTest(query=query):
+                    data = self.client.post("/api/v1/food/search", json={"query": query}).json()
+                    self.assertEqual([row["dish_id"] for row in data["recommendations"]], ["plain"])
+
     def test_modifier_variants_return_the_same_demo_dishes(self):
         def results(query):
             response = self.client.post("/api/v1/food/search", json={"query": query})
