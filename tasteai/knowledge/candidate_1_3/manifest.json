@@ -1,0 +1,985 @@
+{
+  "schema_version": "1.3",
+  "release": "1.3.0",
+  "parent": "1.2.0",
+  "rubric": "sensory_v1",
+  "normalization": "nfc_v1",
+  "scope": "reference_recipes",
+  "families": [
+    {
+      "id": "f11",
+      "name": "Steamed semolina cakes"
+    },
+    {
+      "id": "f12",
+      "name": "Seasoned rice"
+    }
+  ],
+  "ingredient_aliases": [
+    {
+      "id": "split_urad",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "split urad",
+          "source": "split_term",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "yogurt",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "curd",
+          "source": "curd_term",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "yoghurt",
+          "source": "curd_term",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "పెరుగు",
+          "source": "curd_term",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "perugu",
+          "source": "curd_term",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "mustard",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "mustard seeds",
+          "source": "spices_te",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "mustard seed",
+          "source": "spices_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "ఆవాలు",
+          "source": "spices_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "aavalu",
+          "source": "spices_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "asafoetida",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "hing",
+          "source": "lemon_term",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "ఇంగువ",
+          "source": "prasadam_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "inguva",
+          "source": "prasadam_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "cooking_soda",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "baking soda",
+          "source": "soda_term",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "lemon",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "నిమ్మకాయ",
+          "source": "lemon_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "nimmakaya",
+          "source": "lemon_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "lemon_juice",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "నిమ్మరసం",
+          "source": "lemon_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "nimmarasam",
+          "source": "lemon_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "turmeric",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "పసుపు",
+          "source": "prasadam_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "pasupu",
+          "source": "prasadam_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "cooking_oil",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "నూనె",
+          "source": "prasadam_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "noone",
+          "source": "prasadam_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "ginger",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "అల్లం",
+          "source": "prasadam_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "allam",
+          "source": "prasadam_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "curry_leaves",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "కరివేపాకు",
+          "source": "prasadam_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "karivepaku",
+          "source": "prasadam_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "green_chilli",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "పచ్చిమిర్చి",
+          "source": "prasadam_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "pachimirchi",
+          "source": "prasadam_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "dried_red_chilli",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "ఎండుమిర్చి",
+          "source": "prasadam_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "endumirchi",
+          "source": "prasadam_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "cashew",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "cashew nuts",
+          "source": "cashew_word",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "cashew nut",
+          "source": "cashew_word",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "peanut",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "groundnut",
+          "source": "peanut_name",
+          "kind": "attested"
+        }
+      ]
+    }
+  ],
+  "dishes": [
+    {
+      "id": "d13",
+      "name": "Wheat Rava Idli",
+      "family": "f11",
+      "source": "suji_idli",
+      "association": "South Indian breakfast, instant semolina route",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "Rava Idli",
+          "source": "instant_name",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Instant Semolina Idli",
+          "source": "instant_name",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "రవ్వ ఇడ్లీ",
+          "source": "ravva_idli_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Ravva Idli",
+          "source": "ravva_idli_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Rava Idly",
+          "source": "ravva_idli_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "d14",
+      "name": "Perugu Garelu",
+      "family": "f09",
+      "source": "dressed_rings",
+      "association": "Andhra festive snack with integral yogurt dressing",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "Perugu Vada",
+          "source": "perugu_name",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Aavadalu",
+          "source": "garelu_group",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "పెరుగు గారెలు",
+          "source": "curd_rings_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "పెరుగు వడలు",
+          "source": "perugu_vadalu",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Perugu Vadalu",
+          "source": "perugu_vadalu",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "d15",
+      "name": "Tamarind Pulihora",
+      "family": "f12",
+      "source": "mustard_rice",
+      "association": "Telugu temple-style seasoned rice, mustard version",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "Tamarind Rice",
+          "source": "tamarind_term",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Chintapandu Pulihora",
+          "source": "tamarind_term",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "చింతపండు పులిహోర",
+          "source": "chinta_te",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "d16",
+      "name": "Lemon Rice",
+      "family": "f12",
+      "source": "lemon_zest_rice",
+      "association": "Andhra family festival preparation",
+      "aliases": [
+        {
+          "language": "te-Latn",
+          "value": "Nimmakaya Pulihora",
+          "source": "lemon_term",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Nimmakaaya Pulihora",
+          "source": "lemon_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "te",
+          "value": "నిమ్మకాయ పులిహోర",
+          "source": "lemon_te",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "d17",
+      "name": "Raw Mango Pulihora",
+      "family": "f12",
+      "source": "grated_mango",
+      "association": "Andhra seasonal rice, Ugadi context",
+      "aliases": [
+        {
+          "language": "te-Latn",
+          "value": "Mamidikaya Pulihora",
+          "source": "mango_family",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Maamidikaaya Pulihora",
+          "source": "mango_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "te",
+          "value": "మామిడికాయ పులిహోర",
+          "source": "mango_te",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Mango Rice",
+          "source": "mango_family",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Raw Mango Rice",
+          "source": "mango_family",
+          "kind": "attested"
+        }
+      ]
+    }
+  ],
+  "dish_queries": [
+    {
+      "language": "en",
+      "value": "Idli",
+      "source": "semolina_terms",
+      "kind": "attested",
+      "dishes": [
+        "d10",
+        "d13"
+      ],
+      "extends": "d10"
+    },
+    {
+      "language": "te-Latn",
+      "value": "Idly",
+      "source": "ravva_idli_te",
+      "kind": "transliteration",
+      "dishes": [
+        "d10",
+        "d13"
+      ],
+      "extends": "d10"
+    },
+    {
+      "language": "te",
+      "value": "ఇడ్లీ",
+      "source": "ravva_idli_te",
+      "kind": "attested",
+      "dishes": [
+        "d10",
+        "d13"
+      ],
+      "extends": "d10"
+    },
+    {
+      "language": "en",
+      "value": "Plain Idli",
+      "source": "semolina_terms",
+      "kind": "qualified",
+      "dishes": [
+        "d10"
+      ]
+    },
+    {
+      "language": "te-Latn",
+      "value": "Garelu",
+      "source": "garelu_group",
+      "kind": "attested",
+      "dishes": [
+        "d11",
+        "d14"
+      ],
+      "extends": "d11"
+    },
+    {
+      "language": "te",
+      "value": "గారెలు",
+      "source": "curd_rings_te",
+      "kind": "attested",
+      "dishes": [
+        "d11",
+        "d14"
+      ],
+      "extends": "d11"
+    },
+    {
+      "language": "en",
+      "value": "Plain Garelu",
+      "source": "garelu_group",
+      "kind": "qualified",
+      "dishes": [
+        "d11"
+      ]
+    },
+    {
+      "language": "en",
+      "value": "Pulihora",
+      "source": "mango_family",
+      "kind": "attested",
+      "dishes": [
+        "d15",
+        "d16",
+        "d17"
+      ]
+    },
+    {
+      "language": "te",
+      "value": "పులిహోర",
+      "source": "prasadam_te",
+      "kind": "attested",
+      "dishes": [
+        "d15",
+        "d16",
+        "d17"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "split_term",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/maa-chole-di-dal/",
+      "accessed": "2026-12-31",
+      "revision": "Step 1 and author reply contrasting whole and split urad dal. Short form covers the split only, without a skin claim.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "split_urad"
+      ]
+    },
+    {
+      "id": "stuffed_crepe",
+      "credit": "Sailaja, Sailu’s Kitchen",
+      "url": "https://www.sailusfood.com/pesara-attu-upma-andhra-special-tiffin-breakfast-dish",
+      "accessed": "2026-12-31",
+      "revision": "2005. Pesarattu list and griddle method, followed by the tomato upma list and method.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p16"
+      ]
+    },
+    {
+      "id": "suji_idli",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/rava-idli-recipe-quick-rava-idli/",
+      "accessed": "2026-12-31",
+      "revision": "9 June 2020. About My Recipe, illustrated preparation and card. Baking soda and oil-greased mould options.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p17"
+      ]
+    },
+    {
+      "id": "dressed_rings",
+      "credit": "Sailaja, Sailu’s Kitchen",
+      "url": "https://www.sailusfood.com/perugu-garelu-andhra-style-recipe",
+      "accessed": "2026-12-31",
+      "revision": "2012. Full tadka list, steps 1–10 and water dip option.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p18"
+      ]
+    },
+    {
+      "id": "mustard_rice",
+      "credit": "Vismai Food",
+      "url": "https://vismaifood.com/en/tamarind-rice-prasadam-style-recipe-prasadam-pulihora",
+      "accessed": "2026-12-31",
+      "revision": "Prasadam version. Oil and mustard tips, three seasoning lists and method 1–9. Jaggery and hing differ between list and directions.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p19"
+      ]
+    },
+    {
+      "id": "lemon_zest_rice",
+      "credit": "Venkata Narasamma Kasaraneni, The Diaspora Spice Co. Cookbook",
+      "url": "https://www.diasporaco.com/blogs/recipes/nimmakara-pulihora-andhra-lemon-rice",
+      "accessed": "2026-12-31",
+      "revision": "Andhra Lemon Rice. Household headnote, methods 1–5 and final herb addition. Use the written method for turmeric and mustard.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p20"
+      ]
+    },
+    {
+      "id": "grated_mango",
+      "credit": "Sailaja, Sailu’s Kitchen",
+      "url": "https://www.sailusfood.com/mamidikaya-pulihora-green-mango-rice",
+      "accessed": "2026-12-31",
+      "revision": "2007. Raw mango list, tempering, steps 1–4 and Ugadi meal notes.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p21"
+      ]
+    },
+    {
+      "id": "mla_term",
+      "credit": "Aruna, ãhãram",
+      "url": "https://aahaaramonline.com/mla-pesarattu-or-pesarattu-with-upma/",
+      "accessed": "2026-12-31",
+      "revision": "Title and introduction on MLA terminology and the Pesarattu Upma combination only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "p16",
+        "tomato_upma"
+      ]
+    },
+    {
+      "id": "upma_term",
+      "credit": "Zayka Ka Tadka, guest contributor",
+      "url": "https://www.zaykakatadka.com/recipe/mla-pesarattu-upma-pesarattu/",
+      "accessed": "2026-12-31",
+      "revision": "13 June 2024. Paired title only. Other fillings and finishes are not transferred.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "p16"
+      ]
+    },
+    {
+      "id": "mla_te",
+      "credit": "NewsBytes Telugu",
+      "url": "https://telugu.newsbytesapp.com/news/lifestyle/how-the-british-made-indians-to-eat-upma-history-of-upma-know-full-details/story",
+      "accessed": "2026-12-31",
+      "revision": "Title with Telugu upma and mixed-script MLA forms. No historical origin claim.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "p16",
+        "tomato_upma"
+      ]
+    },
+    {
+      "id": "instant_name",
+      "credit": "Mayuri’s Jikoni",
+      "url": "https://mayuris-jikoni.com/2019/01/15/instant-semolina-idli-rava-idli/",
+      "accessed": "2026-12-31",
+      "revision": "15 January 2019. Instant semolina and Rava Idli names only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d13"
+      ]
+    },
+    {
+      "id": "ravva_idli_te",
+      "credit": "TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/food/7-simple-tips-to-make-soft-and-fluffy-rava-idli-at-home-1783937.html",
+      "accessed": "2026-12-31",
+      "revision": "4 April 2026. Heading and opening contrast between ordinary and quick rava idli.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d10",
+        "d13"
+      ]
+    },
+    {
+      "id": "perugu_name",
+      "credit": "Lubna Karim, Yummy Food",
+      "url": "https://kitchenflavours.net/dahi-vada/",
+      "accessed": "2026-12-31",
+      "revision": "3 November 2024. Opening Andhra naming comparison. No boondi or extra topping imported.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d14"
+      ]
+    },
+    {
+      "id": "curd_rings_te",
+      "credit": "Andhra Pravasi",
+      "url": "https://www.andhrapravasi.com/lifestyle/how-to-make-perugu-garelu-at-home-soft-tasty-dahi-garelu-recipe-in-telugu-1023",
+      "accessed": "2026-12-31",
+      "revision": "19 March 2026. Telugu heading and distinction between the ring and dressed version.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d11",
+        "d14"
+      ]
+    },
+    {
+      "id": "perugu_vadalu",
+      "credit": "Andhra Pravasi",
+      "url": "https://www.andhrapravasi.com/food/how-to-make-soft-and-spongy-perugu-vada-at-home-easy-tips-and-tricks-8487",
+      "accessed": "2026-12-31",
+      "revision": "15 October 2026. Telugu plural heading only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d14"
+      ]
+    },
+    {
+      "id": "garelu_group",
+      "credit": "Aruna, ãhãram",
+      "url": "https://aahaaramonline.com/perugu-garelu-aavadalu-thayir-vadai-south-indian-dahi-wada/",
+      "accessed": "2026-12-31",
+      "revision": "Opening paragraphs distinguish base garelu from dressed garelu and give the name Aavadalu. Plain is a query qualifier.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d11",
+        "d14"
+      ]
+    },
+    {
+      "id": "tamarind_term",
+      "credit": "Hebbars Kitchen",
+      "url": "https://hebbarskitchen.com/pulihora-recipe-chintapandu-pulihora/",
+      "accessed": "2026-12-31",
+      "revision": "Chintapandu Pulihora and Andhra Tamarind Rice heading. No premix inferred.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d15"
+      ]
+    },
+    {
+      "id": "chinta_te",
+      "credit": "Pooja Vidhanam",
+      "url": "https://poojavidhanam.com/naivedyam/pulihora/",
+      "accessed": "2026-12-31",
+      "revision": "Telugu and Romanized Chintapandu Pulihora headings only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d15"
+      ]
+    },
+    {
+      "id": "lemon_te",
+      "credit": "TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/food/easy-delicious-lemon-rice-recipe-nimmakaya-pulihora-for-lunchboxes-1861867.html",
+      "accessed": "2026-12-31",
+      "revision": "10 July 2026. Telugu heading and ingredient section on lemon and juice.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d16",
+        "lemon",
+        "lemon_juice"
+      ]
+    },
+    {
+      "id": "mango_te",
+      "credit": "TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/food/tangy-mango-rice-recipe-the-perfect-summer-lunch-box-special-easy-and-quick-to-make-details-in-telugu-1743309.html",
+      "accessed": "2026-12-31",
+      "revision": "13 February 2026. Title and raw mango ingredient line.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d17",
+        "raw_mango"
+      ]
+    },
+    {
+      "id": "mango_family",
+      "credit": "Hari Chandana Ponnaluri, Blend with Spices",
+      "url": "https://www.blendwithspices.com/mamidikaya-pulihora-recipe-mango-rice-recipe/",
+      "accessed": "2026-12-31",
+      "revision": "17 July 2020. Introduction distinguishes tamarind, lemon and raw mango pulihoras. Mango Rice refers to green fruit in this context.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d15",
+        "d16",
+        "d17"
+      ]
+    },
+    {
+      "id": "prasadam_te",
+      "credit": "Vismai Food, Telugu edition",
+      "url": "https://vismaifood.com/te/tamarind-rice-prasadam-style-recipe-prasadam-pulihora",
+      "accessed": "2026-12-31",
+      "revision": "Pulihora heading, seasoning terminology and step 6. Same recipe as the English edition, no independent confirmation.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d15",
+        "d16",
+        "d17",
+        "p19",
+        "jaggery",
+        "asafoetida",
+        "turmeric",
+        "cooking_oil",
+        "ginger",
+        "curry_leaves",
+        "green_chilli",
+        "dried_red_chilli"
+      ]
+    },
+    {
+      "id": "semolina_terms",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/rava-recipes-sooji-recipes/",
+      "accessed": "2026-12-31",
+      "revision": "21 May 2025. Opening grain definitions distinguish wheat semolina, regular rice rava and parboiled idli rava.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "wheat_semolina",
+        "rice_rava",
+        "d10",
+        "d13"
+      ]
+    },
+    {
+      "id": "upma_grain",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/upma-savoury-south-indian-breakfast-recipe-made-with-semolina/",
+      "accessed": "2026-12-31",
+      "revision": "Upma introduction on names for fine and medium wheat semolina.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "wheat_semolina"
+      ]
+    },
+    {
+      "id": "ravva_te",
+      "credit": "Nitty Grits food glossary",
+      "url": "https://nittygrits.org/bombayi_ravva",
+      "accessed": "2026-12-31",
+      "revision": "Bombayi ravva entry, Telugu heading and English grain definition.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "wheat_semolina"
+      ]
+    },
+    {
+      "id": "wheat_name",
+      "credit": "Vismai Food",
+      "url": "https://vismaifood.com/en/wheat-rava-upma-wheat-semolina-upma-godhuma-rava-upma-recipe-how-make-wheat-rava-upma",
+      "accessed": "2026-12-31",
+      "revision": "English title pairs wheat rava and wheat semolina. Terminology does not select grind size.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "wheat_semolina"
+      ]
+    },
+    {
+      "id": "mango_term",
+      "credit": "Telugu Homeland, culinary vocabulary",
+      "url": "https://www.telugudesam.com/en/vantalu/ingredients/raw-mango/",
+      "accessed": "2026-12-31",
+      "revision": "Raw green mango entry and Telugu and Romanized headings. Terminology only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "raw_mango"
+      ]
+    },
+    {
+      "id": "curd_term",
+      "credit": "Telugu Homeland, culinary vocabulary",
+      "url": "https://www.telugudesam.com/en/vantalu/ingredients/curd/",
+      "accessed": "2026-12-31",
+      "revision": "Plain dairy curd heading, Telugu name and transliteration. Terminology only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "yogurt"
+      ]
+    },
+    {
+      "id": "spices_te",
+      "credit": "Telugu Homeland, language lessons",
+      "url": "https://www.telugudesam.com/en/learn/modati-padalu/dinusulu-dhanyalu/",
+      "accessed": "2026-12-31",
+      "revision": "Mustard seeds and tamarind rows. Ingredient spellings only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "mustard",
+        "tamarind"
+      ]
+    },
+    {
+      "id": "lemon_term",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/lemon-rice/",
+      "accessed": "2026-12-31",
+      "revision": "28 February 2023. Opening lemon rice names and card term for hing. No exchange of optional nuts or spices.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d16",
+        "asafoetida"
+      ]
+    },
+    {
+      "id": "soda_term",
+      "credit": "Hebbars Kitchen",
+      "url": "https://hebbarskitchen.com/bhatura-bhature-recipe-restaurant-style/",
+      "accessed": "2026-12-31",
+      "revision": "Ingredient card equates cooking soda with baking soda. No other leavener implied.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "cooking_soda"
+      ]
+    },
+    {
+      "id": "cashew_word",
+      "credit": "Ribbons to Pastas",
+      "url": "https://ribbonstopastas.com/nimmakaya-pulihora-lemon-rice/",
+      "accessed": "2026-12-31",
+      "revision": "Nimmakaya Pulihora list uses the cashew nut name. A different version from the selected lemon rice.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "cashew"
+      ]
+    },
+    {
+      "id": "peanut_name",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/peanut-ladoo-recipe/",
+      "accessed": "2026-12-31",
+      "revision": "Peanut laddu introduction on groundnut terminology.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "peanut"
+      ]
+    }
+  ],
+  "ingredient_count": 89,
+  "ingredients_sha256": "4a96395e6b5f52fb220c2e61cfe1ebdbe999767934648c675cc1abf7bd0867f0",
+  "preparation_count": 21,
+  "preparations_sha256": "ead0cdcc368e675d0ecfc442d361545cfde496c3e0dbad332207c7c65cbfd2c1"
+}

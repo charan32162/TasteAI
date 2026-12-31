@@ -3,7 +3,7 @@
 import hashlib
 import json
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, get_args
@@ -15,6 +15,7 @@ from .schema import Dimension, Ingredient, Manifest, Preparation
 PILOT = Path(__file__).with_name("pilot")
 CANDIDATE = Path(__file__).with_name("candidate")
 BATCH2 = Path(__file__).with_name("candidate_1_2")
+BATCH3 = Path(__file__).with_name("candidate_1_3")
 
 
 def normalize(text: str) -> str:
@@ -62,17 +63,21 @@ def _rows(layers, kind, model):
     return rows
 
 
+def _alias(alias, subjects, sources):
+    source = sources.get(alias.source)
+    if not source or source.purpose != "terminology" or not set(subjects) <= set(source.applies_to):
+        raise ValueError(f"{subjects}: invalid alias source {alias.source}")
+    telugu = any("\u0c00" <= c <= "\u0c7f" for c in alias.value)
+    if telugu != (alias.language == "te"):
+        raise ValueError(f"{subjects}: alias script mismatch")
+
+
 def _names(rows, sources, extra=None):
     result = {}
     for row in rows:
         aliases = row.aliases + (extra.get(row.id, ()) if extra else ())
         for alias in aliases:
-            source = sources.get(alias.source)
-            if not source or source.purpose != "terminology" or row.id not in source.applies_to:
-                raise ValueError(f"{row.id}: invalid alias source {alias.source}")
-            telugu = any("\u0c00" <= c <= "\u0c7f" for c in alias.value)
-            if telugu != (alias.language == "te"):
-                raise ValueError(f"{row.id}: alias script mismatch")
+            _alias(alias, (row.id,), sources)
         for spelling in (row.name, *(a.value for a in aliases)):
             key = normalize(spelling)
             if not key or key in result:
@@ -205,7 +210,7 @@ def _validate(p, ingredients, paths, sources):
         raise ValueError(f"{p.id}: sensory claim on missing filling")
     complete = p.coverage == "complete"
     required_roles = {"filled": {"filling"}, "coated": {"coating"}}.get(p.form, set())
-    if set(p.methods) & {"deep_fried", "pan_fried", "tempered", "oiled_mould", "pan_cooked"}:
+    if set(p.methods) & {"deep_fried", "pan_fried", "tempered", "oiled_mould", "pan_cooked", "fried_garnish"}:
         required_roles.add("oil")
     if complete and (unresolved or not roles & {"base", "batter"} or not roles >= required_roles):
         raise ValueError(f"{p.id}: incomplete ingredient coverage")
@@ -225,6 +230,7 @@ class Catalog:
     dish_names: Mapping[str, str]
     preparation_names: Mapping[str, str]
     composition: Mapping[str, Composition]
+    dish_queries: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
 
     def ingredient(self, term):
         name = normalize(term)
@@ -241,7 +247,7 @@ class Catalog:
                 return "present"
             return "absent" if composition.complete else "unknown"
         key = self.ingredient(term)
-        if key == "frying_oil" and self.manifest.schema_version == "1.2":
+        if key == "frying_oil" and self.manifest.schema_version in {"1.2", "1.3"}:
             # A named frying oil still meets a generic oil query. Ignore oil in a paste.
             row = self.preparations[preparation]
             if "deep_fried" in row.methods and any(
@@ -252,6 +258,9 @@ class Catalog:
                 return "present"
         if key == "cooking_oil" and composition.present & {"vegetable_oil", "frying_oil", "unspecified_oil"}:
             return "present"
+        if key == "green_chilli" and "serrano" in composition.present and key not in composition.present:
+            # The variety alone does not identify the colour at harvest.
+            return "unknown"
         if key in {"whole_urad", "split_urad"} and "urad" in composition.present and not (
                 composition.present & {"whole_urad", "split_urad", "urad_flour"}):
             # Earlier recipes name urad without resolving the form.
@@ -262,9 +271,24 @@ class Catalog:
             return "unknown"
         return composition.status(key)
 
+    def has_ingredient(self, preparation, term):
+        """An oil identifies its source for avoidance, not a serving of seeds."""
+        if self.ingredient_status(preparation, term) != "present":
+            return False
+        key = self.ingredient(term)
+        if key not in {"sesame", "peanut"} or f"{key}_oil" not in self.composition[preparation].present:
+            return True
+
+        def separate(item):
+            return item == key or (item != f"{key}_oil" and any(
+                separate(child) for child in self.ingredients[item].includes))
+
+        return any(separate(item) for c in self.preparations[preparation].components
+                   if c.state == "present" for item in c.items)
+
     def _titles(self, text, required, generic=()):
         """Yield each longest title and the unclaimed words immediately before it."""
-        names = self.dish_names.keys() | self.preparation_names.keys() | set(generic)
+        names = self.dish_names.keys() | self.preparation_names.keys() | self.dish_queries.keys() | set(generic)
         # A required compound such as idli rava can also contain a dish name.
         compounds = {name for name, key in self.ingredient_names.items()
                      if " " in name and self.ingredients[key].name in required}
@@ -296,12 +320,17 @@ class Catalog:
                     yield self.ingredients[key].name
                     break
 
+    def dish_ids(self, term):
+        if term in self.dish_queries:
+            return self.dish_queries[term]
+        return (self.dish_names[term],) if term in self.dish_names else ()
+
     def variants(self, name):
         term = normalize(name)
         if term in self.preparation_names:
             return (self.preparations[self.preparation_names[term]],)
-        dish = self.dish_names.get(term)
-        return tuple(p for p in self.preparations.values() if p.dish == dish)
+        dishes = self.dish_ids(term)
+        return tuple(p for p in self.preparations.values() if p.dish in dishes)
 
     def summary(self):
         rows = self.preparations.values()
@@ -328,6 +357,7 @@ class Catalog:
         sources = {p.source, dish.source, *(a.source for a in (*dish.aliases, *p.aliases)),
                    *(part.source for part in p.components),
                    *(source for claim in p.sensory for source in claim.sources)}
+        sources.update(query.source for query in self.manifest.dish_queries if dish.id in query.dishes)
         return {
             "scope": self.manifest.scope,
             "release": self.manifest.release,
@@ -342,16 +372,13 @@ class Catalog:
 
 
 def _layers(folder):
-    """Follow only the two pinned package locations, never a manifest path."""
+    """Use pinned package locations for ancestors, never a manifest path."""
     def read(root):
         return _parse(Manifest, (root / "manifest.json").read_text(encoding="utf-8"), "manifest.json")
 
     m = read(folder)
-    layers = [(folder, m)]
-    if m.schema_version == "1.2":
-        layers.insert(0, (CANDIDATE, read(CANDIDATE)))
-    if m.schema_version != "1.0":
-        layers.insert(0, (PILOT, read(PILOT)))
+    parents = (PILOT, CANDIDATE, BATCH2)[:int(m.schema_version.split(".")[1])]
+    layers = [(root, read(root)) for root in parents] + [(folder, m)]
     for i, (_, part) in enumerate(layers):
         if not part.release.startswith(f"1.{i}.") or (i and part.parent != layers[i - 1][1].release):
             raise ValueError("invalid snapshot parent or release")
@@ -361,6 +388,9 @@ def _layers(folder):
             raise ValueError("invalid packaged parent")
         if i < 2 and part.ingredient_aliases:
             raise ValueError("extended aliases require schema 1.2")
+        if i < 3 and part.dish_queries:
+            raise ValueError("dish queries require schema 1.3")
+        _unique((group.id for group in part.ingredient_aliases), "ingredient alias target")
     return layers
 
 
@@ -369,13 +399,16 @@ def load(folder: Path = PILOT) -> Catalog:
     layers = _layers(folder)
     m = layers[-1][1]
     m = m.model_copy(update={field: tuple(row for _, part in layers for row in getattr(part, field))
-                             for field in ("families", "dishes", "sources")})
+                             for field in ("families", "dishes", "sources", "ingredient_aliases")})
     ingredients = _rows(layers, "ingredient", Ingredient)
     preparations = _rows(layers, "preparation", Preparation)
     if m.schema_version == "1.0" and any(p.aliases or "oiled_mould" in p.methods for p in preparations):
         raise ValueError("preparation aliases and oiled moulds require schema 1.1")
-    if m.schema_version != "1.2" and any(set(p.methods) & {"ground", "pan_cooked"} for p in preparations):
+    if m.schema_version in {"1.0", "1.1"} and any(set(p.methods) & {"ground", "pan_cooked"} for p in preparations):
         raise ValueError("grinding and pan cooking require schema 1.2")
+    stages = {"roasted", "leavened", "fried_garnish", "water_soaked", "yogurt_dressed", "pressure_cooked", "reduced"}
+    if m.schema_version != "1.3" and any(stages.intersection(p.methods) for p in preparations):
+        raise ValueError("extended preparation stages require schema 1.3")
     all_rows = (*m.families, *m.dishes, *ingredients, *preparations)
     _unique((r.id for r in (*all_rows, *m.sources)), "stable ID")
     _unique((s.url for s in m.sources), "source URL")
@@ -402,8 +435,9 @@ def load(folder: Path = PILOT) -> Catalog:
     by_id = {i.id: i for i in ingredients}
     paths = _expand(by_id)
     composition = {p.id: _validate(p, by_id, paths, sources) for p in preparations}
-    _unique((group.id for group in m.ingredient_aliases), "ingredient alias target")
-    extra = {group.id: group.aliases for group in m.ingredient_aliases}
+    extra = {}
+    for group in m.ingredient_aliases:
+        extra[group.id] = extra.get(group.id, ()) + group.aliases
     if extra.keys() - by_id.keys():
         raise ValueError("unknown ingredient alias target")
     ingredient_names = _names(ingredients, sources, extra)
@@ -413,5 +447,18 @@ def load(folder: Path = PILOT) -> Catalog:
     if (dish_names.keys() & preparation_names.keys() or
             ingredient_names.keys() & (dish_names.keys() | preparation_names.keys())):
         raise ValueError("ambiguous alias across identities")
+    queries = {}
+    canonical = {normalize(d.name) for d in m.dishes}
+    for query in m.dish_queries:
+        term = normalize(query.value)
+        _unique(query.dishes, "query dish")
+        _alias(query, query.dishes, sources)
+        if (not term or term in queries or term in ingredient_names or term in preparation_names
+                or term in canonical or not set(query.dishes) <= dishes
+                or dish_names.get(term) != query.extends
+                or query.extends and (query.extends not in query.dishes or len(query.dishes) < 2)):
+            raise ValueError(f"ambiguous alias or invalid query scope: {term}")
+        queries[term] = query.dishes
     return Catalog(m, MappingProxyType(by_id), MappingProxyType({p.id: p for p in preparations}),
-                   ingredient_names, dish_names, preparation_names, MappingProxyType(composition))
+                   ingredient_names, dish_names, preparation_names, MappingProxyType(composition),
+                   MappingProxyType(queries))
