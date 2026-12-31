@@ -15,7 +15,8 @@ Band = Literal["unknown", "absent", "not_applicable", "neutral", "low", "moderat
 Method = Literal["soaked", "blanched", "marinated", "fermented", "deep_fried", "pan_fried",
                  "tempered", "baked", "griddled", "steamed", "grilled", "boiled", "sauteed",
                  "oiled_mould", "ground", "pan_cooked", "roasted", "leavened",
-                 "fried_garnish", "water_soaked", "yogurt_dressed", "pressure_cooked", "reduced"]
+                 "fried_garnish", "water_soaked", "yogurt_dressed", "pressure_cooked", "reduced",
+                 "parboiled", "simmered", "fried_unspecified", "layered", "dum_cooked", "rested"]
 Diet = Literal["vegetarian", "vegan", "non_vegetarian", "unknown", "conflicting"]
 
 
@@ -65,7 +66,7 @@ class Ingredient(Identity):
 
 class Component(Record):
     role: Literal["base", "oil", "coating", "batter", "filling", "seasoning", "garnish",
-                  "paste", "side", "marinade", "tempering"]
+                  "paste", "side", "marinade", "tempering", "gravy", "onion_fry", "egg_fry", "finish"]
     items: Keys
     state: Literal["present", "absent", "unknown", "conflicting", "omitted"]
     source: Key
@@ -132,7 +133,7 @@ class Price(Record):
 class Preparation(Identity):
     revision: Annotated[int, Field(ge=1)]
     dish: Key
-    form: Literal["dry", "coated", "plain", "filled"]
+    form: Literal["dry", "coated", "plain", "filled", "layered"]
     scope: Text
     serving: Literal["fresh_without_sides", "fresh_with_sides"]
     meal: Literal["breakfast", "snack", "main_course"]
@@ -163,7 +164,7 @@ class DishQuery(Alias):
 
 
 class Manifest(Record):
-    schema_version: Literal["1.0", "1.1", "1.2", "1.3"]
+    schema_version: Literal["1.0", "1.1", "1.2", "1.3", "1.4"]
     release: Annotated[str, StringConstraints(pattern=r"^1\.\d+\.\d+$")]
     parent: Text | None
     rubric: Literal["sensory_v1"]

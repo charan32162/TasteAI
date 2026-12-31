@@ -157,6 +157,9 @@ _METHODS = {"steamed": "steamed", "grilled": "grilled", "baked": "baked",
             "non-fried": "no_frying", "non fried": "no_frying"}
 _REGIONAL_METHODS = {"tempered": "tempered", "filled": "filled", "leavened": "leavened",
                      "deep fried": "deep_fried", "fried": "fried"}
+_DUM_METHODS = {"dum cooked": "dum_cooked", "marinated": "marinated", "boiled": "boiled",
+                "parboiled": "parboiled", "roasted": "roasted"}
+_MARINATION = {"marination", "marinated", "marinating", "marinade"}
 _NEGATED_STAGE = re.compile(r"\b(?:non[- ‐‑]?|un)(fermented|tempered|filled|leavened)\b")
 _STAGE_MEDIUM = re.compile(
     r"\b(?:(?:tempered|tempering) (?:in|using|with)|for (?:the )?tempering|"
@@ -195,7 +198,7 @@ def _requirements(text, proteins, catalog):
             unsupported.add("incomplete restriction")
             continue
         for index_in_list, part in enumerate(_SEPARATOR.split(clause)):
-            if version == "1.3" and (not ingredients or cue == "with") and _NEGATED_STAGE.fullmatch(part):
+            if version in {"1.3", "1.4"} and (not ingredients or cue == "with") and _NEGATED_STAGE.fullmatch(part):
                 # The standalone stage pass consumes these before positive matching.
                 continue
             if cue == "with" and _METHODS.get(part) == "no_frying":
@@ -212,7 +215,7 @@ def _requirements(text, proteins, catalog):
                 modifier, _, noun = part.partition(" ")
                 if noun in proteins:
                     part = modifier
-            if cue == "with" and version == "1.3" and part == "filling":
+            if cue == "with" and version in {"1.3", "1.4"} and part == "filling":
                 methods.add("filled")
             elif ingredients:
                 term = _ingredient(re.sub(r"^(?:some|an?|the)\s+", "", part), proteins, catalog)
@@ -222,10 +225,12 @@ def _requirements(text, proteins, catalog):
                         compounds.add(part)
                 else:
                     unsupported.add("unverified required ingredient")
-            elif part == "fermented" and version in {"1.2", "1.3"}:
+            elif part == "fermented" and version in {"1.2", "1.3", "1.4"}:
                 methods.add(part)
-            elif version == "1.3" and part.replace("-", " ") in _REGIONAL_METHODS:
+            elif version in {"1.3", "1.4"} and part.replace("-", " ") in _REGIONAL_METHODS:
                 methods.add(_REGIONAL_METHODS[part.replace("-", " ")])
+            elif version == "1.4" and part.replace("-", " ") in _DUM_METHODS:
+                methods.add(_DUM_METHODS[part.replace("-", " ")])
             elif part in _METHODS:
                 methods.add(_METHODS[part])
             elif part in _TRAITS:
@@ -257,7 +262,7 @@ def _dish_suffix(clause, catalog):
         if not (_DISH_TERM.fullmatch(tail.removeprefix("plain ")) or
                 tail in catalog.dish_names or tail in catalog.preparation_names or
                 tail in catalog.dish_queries or
-                (catalog.manifest.schema_version in {"1.2", "1.3"} and
+                (catalog.manifest.schema_version in {"1.2", "1.3", "1.4"} and
                  tail.removeprefix("plain ") in catalog.dish_names)):
             continue
         if catalog.ingredient(tail):
@@ -265,7 +270,8 @@ def _dish_suffix(clause, catalog):
             continue
         last = re.split(r"[,&]|\b(?:and|or)\b", clause[:gap.start()])[-1]
         if (catalog.ingredient(last) or _FRYING.fullmatch(last.strip()) or
-                (catalog.manifest.schema_version == "1.3" and last.strip() in _NEGATIVE_STAGES)):
+                (catalog.manifest.schema_version in {"1.3", "1.4"} and last.strip() in _NEGATIVE_STAGES) or
+                (catalog.manifest.schema_version == "1.4" and last.strip() in _MARINATION)):
             return gap.start()
     return len(clause)
 
@@ -316,7 +322,14 @@ def parse_intent(query: str, budget_max: int | None = None, *,
     text = re.sub(r"\b(?:for this meal|just this time|today|for now)\b", " ", text)
     text = re.sub(r"\b(?:exclude|excluding|except(?: for)?|skip|hold the|remove)\b", "avoid", text)
     text = re.sub(r"\b(paneer|garlic|onion)(?:\s+|\s*[-‐‑]\s*)free\b", r"without \1", text)
-    batch_three = catalog is not None and catalog.manifest.schema_version == "1.3"
+    batch_three = catalog is not None and catalog.manifest.schema_version in {"1.3", "1.4"}
+    batch_four = catalog is not None and catalog.manifest.schema_version == "1.4"
+    if batch_four:
+        text = re.sub(r"\bbiriyani\b", "biryani", text)
+        text = re.sub(r"\bwhile (?:preserving|keeping|retaining)\b", "keep", text)
+        text = re.sub(r"\begg(?:[- ‐‑]free|less)\b", "without egg", text)
+        text = re.sub(r"\b(?:non[- ]?|un)marinated\b", "without marination", text)
+        text = re.sub(r"\b(fried|roasted)[-‐‑](onions?|cumin)\b", r"\1 \2", text)
     if batch_three:
         text = re.sub(r"\b(tempering|filling|fermentation|leavening)[- ‐‑]free\b", r"without \1", text)
     text = re.sub(r"\bnon\s*[-‐‑]\s*fried\b", "non-fried", text)
@@ -344,7 +357,7 @@ def parse_intent(query: str, budget_max: int | None = None, *,
         alias: protein for protein, aliases in protein_aliases.items() for alias in aliases
     }
     required, methods, mandatory, unsupported_terms, compounds = _requirements(text, alias_to_protein, catalog)
-    regional = catalog is not None and catalog.manifest.schema_version in {"1.2", "1.3"}
+    regional = catalog is not None and catalog.manifest.schema_version in {"1.2", "1.3", "1.4"}
     # An explicit similarity request cannot be answered by filtering on
     # exclusions alone. Do not consult an offline vocabulary in live search.
     if reference and (batch_three or re.search(r"\bsimilar\s+to\b", query, re.I)):
@@ -381,6 +394,8 @@ def parse_intent(query: str, budget_max: int | None = None, *,
         # exclusion checks as well as the conservative method restriction.
         if catalog is not None and label == "no_frying" and catalog.ingredient("frying oil"):
             pattern += r"(?![- ]oil\b)"
+            if batch_four:
+                pattern += r"(?! onions?\b)"
         # Keep a shared negator until the list is split, e.g. "no frying or oil".
         text, found = re.subn(pattern + r"(?!\s*(?:[,&]|(?:and|or)\b))", " ", text)
         if found:
@@ -407,6 +422,18 @@ def parse_intent(query: str, budget_max: int | None = None, *,
             methods.update(re.findall(r"\b(?:steamed|fermented|tempered|leavened|filled)\b", positive))
             if _STAGE_MEDIUM.search(positive):
                 unsupported_terms.add("unverified cooking medium")
+        if batch_four:
+            # Ingredient modifiers belong to the compound, not the whole dish.
+            positive = re.sub(r"\b(?:fried onions?|roasted cumin powder)\b", " ", positive)
+            if re.search(r"\b(?:only boiled|boiled (?:eggs? )?only)\b", positive):
+                unsupported_terms.add("unverified exclusive boiling")
+            if re.search(r"\bbiryani\b", positive) and re.search(r"\b(?:pulao|pakki|kacchi|kachi)\b", positive):
+                unsupported_terms.add("unverified dish variant")
+            for stage, restriction in _DUM_METHODS.items():
+                if re.search(rf"\b{stage}\b", positive):
+                    methods.add(restriction)
+            if re.search(r"\bdum (?:ka )?biryani\b", positive):
+                methods.add("dum_cooked")
         for stage in re.findall(r"\b(?:grilled|baked|deep fried|pan fried|pan cooked|air ?fried|fried)\b", positive):
             if stage.startswith("air"):
                 unsupported_terms.add("unverified cooking method")
@@ -446,6 +473,9 @@ def parse_intent(query: str, budget_max: int | None = None, *,
             phrase = re.sub(r"^any\s+", "", part.strip())
             if batch_three and phrase in _NEGATIVE_STAGES:
                 methods.add(_NEGATIVE_STAGES[phrase])
+                continue
+            if batch_four and phrase in _MARINATION:
+                methods.add("no_marination")
                 continue
             if frying := _FRYING.fullmatch(phrase):
                 methods.add("no_deep_frying" if frying["deep"] else "no_frying")
@@ -549,7 +579,8 @@ def parse_intent(query: str, budget_max: int | None = None, *,
     if required & excluded or vegetarian and required.intersection((*MEAT_PROTEINS, "egg")):
         contradictions.append("ingredient")
     if batch_three and any({stage, negative} <= methods for stage, negative in (
-        ("fermented", "no_fermentation"), ("tempered", "no_tempering"), ("filled", "no_filling")
+        ("fermented", "no_fermentation"), ("tempered", "no_tempering"), ("filled", "no_filling"),
+        ("marinated", "no_marination")
     )):
         contradictions.append("preparation")
     diet = "vegan" if vegan else "vegetarian" if vegetarian else "non-vegetarian" if non_veg else None

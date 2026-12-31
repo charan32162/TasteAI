@@ -47,6 +47,26 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_batch_four_stays_out_of_discovery(self):
+        from tasteai.knowledge import BATCH4, load
+
+        def search(query):
+            response = self.client.post("/api/v1/food/search", json={"query": query})
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        query = "Vegetarian only under ₹200"
+        baseline = [r["dish_id"] for r in search(query)["recommendations"]]
+        self.assertTrue(baseline)
+        self.assertEqual(len(load(BATCH4).variants("biryani")), 3)
+        self.assertEqual([r["dish_id"] for r in search(query)["recommendations"]], baseline)
+        for request in ("Dosa must include saffron", "Biryani must contain basmati rice",
+                        "Something similar to Chicken Biryani without paneer"):
+            result = search(request)
+            self.assertTrue(result["clarification"], request)
+            self.assertTrue(result["intent"]["unsupported_constraints"], request)
+            self.assertEqual(result["recommendations"], [], request)
+
     def test_batch_three_inspection_keeps_discovery_separate(self):
         from tasteai.knowledge import BATCH3, load
 

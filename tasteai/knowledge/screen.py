@@ -11,10 +11,12 @@ from .schema import Preparation
 
 # Oiled wells and pressed dough in an oiled pan cannot support a
 # blanket no-frying claim. Classify every stage before proving any method.
-_FRYING = {"deep_fried", "pan_fried", "tempered", "sauteed", "oiled_mould", "pan_cooked", "fried_garnish"}
+_FRYING = {"deep_fried", "pan_fried", "tempered", "sauteed", "oiled_mould", "pan_cooked",
+           "fried_garnish", "fried_unspecified"}
 _OTHER_STAGES = {"soaked", "blanched", "marinated", "fermented", "baked",
                  "griddled", "steamed", "grilled", "boiled", "ground", "roasted",
-                 "leavened", "water_soaked", "yogurt_dressed", "pressure_cooked", "reduced"}
+                 "leavened", "water_soaked", "yogurt_dressed", "pressure_cooked", "reduced",
+                 "parboiled", "simmered", "layered", "dum_cooked", "rested"}
 
 
 @dataclass(frozen=True)
@@ -30,19 +32,26 @@ class Screening:
 
 def _method_evidence(p: Preparation):
     methods = set(p.methods)
+    # An unspecified fry proves frying, but cannot rule out immersion.
+    deep_fried = "deep_fried" in methods
+    if not deep_fried and "fried_unspecified" in methods:
+        deep_fried = None
     return {
         "preparation_complete": p.methods_complete and methods <= _FRYING | _OTHER_STAGES,
-        "deep_fried": "deep_fried" in methods,
+        "deep_fried": deep_fried,
         "fried": bool(methods & _FRYING),
         "no_tempering": "tempered" not in methods and not any(
             c.role == "tempering" and c.state not in {"absent", "omitted"} for c in p.components),
         "no_filling": p.form != "filled" and not any(
             c.role == "filling" and c.state not in {"absent", "omitted"} for c in p.components),
         "no_fermentation": "fermented" not in methods,
+        "no_marination": "marinated" not in methods and not any(
+            c.role == "marinade" and c.state not in {"absent", "omitted"} for c in p.components),
         "filled": p.form == "filled" and any(c.role == "filling" and c.state == "present"
                                              for c in p.components),
         **{key: key in methods for key in ("baked", "grilled", "steamed", "fermented",
-                                           "pan_cooked", "pan_fried", "tempered", "leavened")},
+                                           "pan_cooked", "pan_fried", "tempered", "leavened",
+                                           "marinated", "dum_cooked", "boiled", "parboiled", "roasted")},
     }
 
 
@@ -115,7 +124,7 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
         methods["steamed"] = False
     for method in request.preparation_restrictions:
         # Potential frying rules out "no frying" but does not prove "fried".
-        unproven_fry = method == "fried" and not set(p.methods) & {"pan_fried", "deep_fried"}
+        unproven_fry = method == "fried" and not set(p.methods) & {"pan_fried", "deep_fried", "fried_unspecified"}
         if unproven_fry or not preparation_supported(methods, method):
             blockers.append(f"method_unverified:{method}")
     for feature, direction in request.mandatory_attributes.items():

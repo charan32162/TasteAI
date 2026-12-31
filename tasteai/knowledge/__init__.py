@@ -16,6 +16,7 @@ PILOT = Path(__file__).with_name("pilot")
 CANDIDATE = Path(__file__).with_name("candidate")
 BATCH2 = Path(__file__).with_name("candidate_1_2")
 BATCH3 = Path(__file__).with_name("candidate_1_3")
+BATCH4 = Path(__file__).with_name("candidate_1_4")
 
 # A source remains relevant to exclusions. A positive request for a distinct
 # ingredient needs at least one path that does not pass through a derivative.
@@ -218,7 +219,14 @@ def _validate(p, ingredients, paths, sources):
         raise ValueError(f"{p.id}: sensory claim on missing filling")
     complete = p.coverage == "complete"
     required_roles = {"filled": {"filling"}, "coated": {"coating"}}.get(p.form, set())
-    if set(p.methods) & {"deep_fried", "pan_fried", "tempered", "oiled_mould", "pan_cooked", "fried_garnish"}:
+    if p.form == "layered":
+        if "base" not in roles or not roles & {"gravy", "marinade"}:
+            raise ValueError(f"{p.id}: missing rice or main layer")
+        stages = [s for s in p.methods if s in {"layered", "dum_cooked", "rested"}]
+        if p.methods_complete and stages != ["layered", "dum_cooked", "rested"]:
+            raise ValueError(f"{p.id}: invalid layered dum history")
+    if set(p.methods) & {"deep_fried", "pan_fried", "tempered", "oiled_mould", "pan_cooked",
+                         "fried_garnish", "fried_unspecified"}:
         required_roles.add("oil")
     if complete and (unresolved or not roles & {"base", "batter"} or not roles >= required_roles):
         raise ValueError(f"{p.id}: incomplete ingredient coverage")
@@ -255,7 +263,7 @@ class Catalog:
                 return "present"
             return "absent" if composition.complete else "unknown"
         key = self.ingredient(term)
-        if key == "frying_oil" and self.manifest.schema_version in {"1.2", "1.3"}:
+        if key == "frying_oil" and self.manifest.schema_version in {"1.2", "1.3", "1.4"}:
             # A named frying oil still meets a generic oil query. Ignore oil in a paste.
             row = self.preparations[preparation]
             if "deep_fried" in row.methods and any(
@@ -284,7 +292,7 @@ class Catalog:
         if self.ingredient_status(preparation, term) != "present":
             return False
         key = self.ingredient(term)
-        if self.manifest.schema_version != "1.3" and key not in {"sesame", "peanut"}:
+        if self.manifest.schema_version not in {"1.3", "1.4"} and key not in {"sesame", "peanut"}:
             return True
         derivatives = _DERIVATIVES.get(key)
         if not derivatives or derivatives.isdisjoint(self.composition[preparation].present):
@@ -388,7 +396,7 @@ def _layers(folder):
         return _parse(Manifest, (root / "manifest.json").read_text(encoding="utf-8"), "manifest.json")
 
     m = read(folder)
-    parents = (PILOT, CANDIDATE, BATCH2)[:int(m.schema_version.split(".")[1])]
+    parents = (PILOT, CANDIDATE, BATCH2, BATCH3)[:int(m.schema_version.split(".")[1])]
     layers = [(root, read(root)) for root in parents] + [(folder, m)]
     for i, (_, part) in enumerate(layers):
         if not part.release.startswith(f"1.{i}.") or (i and part.parent != layers[i - 1][1].release):
@@ -410,7 +418,7 @@ def load(folder: Path = PILOT) -> Catalog:
     layers = _layers(folder)
     m = layers[-1][1]
     m = m.model_copy(update={field: tuple(row for _, part in layers for row in getattr(part, field))
-                             for field in ("families", "dishes", "sources", "ingredient_aliases")})
+                             for field in ("families", "dishes", "sources", "ingredient_aliases", "dish_queries")})
     ingredients = _rows(layers, "ingredient", Ingredient)
     preparations = _rows(layers, "preparation", Preparation)
     if m.schema_version == "1.0" and any(p.aliases or "oiled_mould" in p.methods for p in preparations):
@@ -418,8 +426,15 @@ def load(folder: Path = PILOT) -> Catalog:
     if m.schema_version in {"1.0", "1.1"} and any(set(p.methods) & {"ground", "pan_cooked"} for p in preparations):
         raise ValueError("grinding and pan cooking require schema 1.2")
     stages = {"roasted", "leavened", "fried_garnish", "water_soaked", "yogurt_dressed", "pressure_cooked", "reduced"}
-    if m.schema_version != "1.3" and any(stages.intersection(p.methods) for p in preparations):
+    if m.schema_version not in {"1.3", "1.4"} and any(stages.intersection(p.methods) for p in preparations):
         raise ValueError("extended preparation stages require schema 1.3")
+    dum_stages = {"parboiled", "simmered", "fried_unspecified", "layered", "dum_cooked", "rested"}
+    if m.schema_version != "1.4" and any(
+        p.form == "layered" or dum_stages.intersection(p.methods) or
+        any(c.role in {"gravy", "onion_fry", "egg_fry", "finish"} for c in p.components)
+        for p in preparations
+    ):
+        raise ValueError("layered preparation evidence requires schema 1.4")
     all_rows = (*m.families, *m.dishes, *ingredients, *preparations)
     _unique((r.id for r in (*all_rows, *m.sources)), "stable ID")
     _unique((s.url for s in m.sources), "source URL")

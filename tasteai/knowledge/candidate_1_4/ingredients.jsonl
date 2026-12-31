@@ -1,0 +1,22 @@
+{"id":"basmati_rice","name":"basmati rice","policy":"compound","includes":["rice"],"aliases":[{"language":"te","value":"బాస్మతి బియ్యం","source":"dum_te","kind":"attested"},{"language":"te-Latn","value":"basmati biyyam","source":"dum_te","kind":"transliteration"},{"language":"te-Latn","value":"basmati","source":"dum_te","kind":"transliteration"}]}
+{"id":"cardamom","name":"cardamom","policy":"plant","aliases":[{"language":"te","value":"యాలకలు","source":"dum_te","kind":"attested"},{"language":"te-Latn","value":"yalakalu","source":"dum_te","kind":"transliteration"}]}
+{"id":"green_cardamom","name":"green cardamom","policy":"compound","includes":["cardamom"]}
+{"id":"black_cardamom","name":"black cardamom","policy":"compound","includes":["cardamom"]}
+{"id":"clove","name":"clove","policy":"plant","aliases":[{"language":"te","value":"లవంగాలు","source":"dum_te","kind":"attested"},{"language":"te-Latn","value":"lavangalu","source":"dum_te","kind":"transliteration"}]}
+{"id":"shahi_jeera","name":"shahi jeera","policy":"plant","aliases":[{"language":"te","value":"షాహీ జీరా","source":"dum_te","kind":"attested"},{"language":"te","value":"షాహీజీరా","source":"dum_te","kind":"attested"}]}
+{"id":"bay_leaf","name":"bay leaf","policy":"plant","aliases":[{"language":"te","value":"బిరియాని ఆకు","source":"dum_te","kind":"attested"}]}
+{"id":"mace","name":"mace","policy":"plant"}
+{"id":"star_anise","name":"star anise","policy":"plant"}
+{"id":"red_chilli_powder","name":"red chilli powder","policy":"compound","includes":["chilli"]}
+{"id":"coriander_powder","name":"coriander powder","policy":"compound","includes":["coriander"],"aliases":[{"language":"te","value":"ధనియాల పొడి","source":"dum_te","kind":"attested"},{"language":"te-Latn","value":"dhaniyala podi","source":"dum_te","kind":"transliteration"}]}
+{"id":"roasted_cumin_powder","name":"roasted cumin powder","policy":"compound","includes":["cumin"]}
+{"id":"fried_onion","name":"fried onion","policy":"compound","includes":["onion"],"aliases":[{"language":"en","value":"fried onions","source":"birista_name","kind":"attested"},{"language":"en","value":"birista","source":"birista_name","kind":"attested"},{"language":"te","value":"వేయించిన ఉల్లిపాయలు","source":"dum_te","kind":"attested"},{"language":"te-Latn","value":"veyinchina ullipayalu","source":"dum_te","kind":"transliteration"}]}
+{"id":"saffron","name":"saffron","policy":"plant","aliases":[{"language":"te","value":"కుంకుమ పువ్వు","source":"dum_te","kind":"attested"},{"language":"te-Latn","value":"kunkuma puvvu","source":"dum_te","kind":"transliteration"}]}
+{"id":"saffron_water","name":"saffron water","policy":"compound","includes":["saffron","water"]}
+{"id":"saffron_milk","name":"saffron milk","policy":"compound","includes":["saffron","milk"]}
+{"id":"rose_water","name":"rose water","policy":"plant"}
+{"id":"french_beans","name":"french beans","policy":"plant"}
+{"id":"green_peas","name":"green peas","policy":"plant"}
+{"id":"almond","name":"almond","policy":"plant"}
+{"id":"raisin","name":"raisin","policy":"plant"}
+{"id":"biryani_masala","name":"biryani masala","policy":"unresolved","aliases":[{"language":"te","value":"బిర్యానీ మసాలా పొడి","source":"chicken_te","kind":"attested"},{"language":"te-Latn","value":"biryani masala podi","source":"chicken_te","kind":"transliteration"}]}

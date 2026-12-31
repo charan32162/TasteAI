@@ -1,0 +1,624 @@
+{
+  "schema_version": "1.4",
+  "release": "1.4.0",
+  "parent": "1.3.0",
+  "rubric": "sensory_v1",
+  "normalization": "nfc_v1",
+  "scope": "reference_recipes",
+  "families": [
+    {
+      "id": "f13",
+      "name": "Layered dum biryani"
+    }
+  ],
+  "ingredient_aliases": [
+    {
+      "id": "chicken",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "చికెన్",
+          "source": "chicken_te",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "mint",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "పుదినా",
+          "source": "dum_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "pudina",
+          "source": "dum_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "en",
+          "value": "mint leaves",
+          "source": "kachi_name",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "coriander",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "కొత్తిమీర",
+          "source": "dum_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "kothimeera",
+          "source": "dum_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "en",
+          "value": "coriander leaves",
+          "source": "kachi_name",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "cilantro",
+          "source": "kachi_name",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "cinnamon",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "దాల్చిన చెక్క",
+          "source": "dum_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "dalchina chekka",
+          "source": "dum_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "garam_masala",
+      "aliases": [
+        {
+          "language": "te",
+          "value": "గరం మసాలా",
+          "source": "dum_te",
+          "kind": "attested"
+        }
+      ]
+    }
+  ],
+  "dishes": [
+    {
+      "id": "d18",
+      "name": "Hyderabadi Chicken Dum Biryani",
+      "family": "f13",
+      "source": "raw_dum",
+      "association": "Hyderabad style, raw marinated chicken under rice",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "Chicken Dum Biryani",
+          "source": "kachi_name",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Hyderabadi Chicken Biryani",
+          "source": "chicken_te",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Chicken Biryani",
+          "source": "chicken_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "చికెన్ దమ్ బిర్యానీ",
+          "source": "chicken_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "హైదరాబాద్ చికెన్ దమ్ బిర్యానీ",
+          "source": "chicken_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "చికెన్ బిర్యానీ",
+          "source": "chicken_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Hyderabad Chicken Dum Biryani",
+          "source": "chicken_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "te",
+          "value": "హైదరాబాది చికెన్ ధం బిర్యానీ",
+          "source": "dum_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Hyderabadi Chicken Dum Biriyani",
+          "source": "dum_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Chicken Dum Biriyani",
+          "source": "dum_te",
+          "kind": "transliteration"
+        }
+      ]
+    },
+    {
+      "id": "d19",
+      "name": "Vegetable Dum Biryani",
+      "family": "f13",
+      "source": "vegetable_dum",
+      "association": "Hyderabadi vegetarian dum with cooked vegetable gravy",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "Vegetable Biryani",
+          "source": "veg_name",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Veg Biryani",
+          "source": "veg_short",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "వెజ్ బిర్యానీ",
+          "source": "veg_short",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Veg Biriyani",
+          "source": "veg_short",
+          "kind": "transliteration"
+        },
+        {
+          "language": "en",
+          "value": "Veg Dum Biryani",
+          "source": "veg_dum_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "వెజ్ దమ్ బిర్యానీ",
+          "source": "veg_dum_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Veg Dum Biriyani",
+          "source": "veg_dum_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "te",
+          "value": "వెజ్ ధం బిర్యానీ",
+          "source": "egg_te",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Hyderabadi Vegetable Dum Biryani",
+          "source": "dum_names",
+          "kind": "attested"
+        }
+      ]
+    },
+    {
+      "id": "d20",
+      "name": "Egg Dum Biryani",
+      "family": "f13",
+      "source": "egg_dum",
+      "association": "Hyderabad-style egg biryani, separate gravy and ghee-fried finish",
+      "aliases": [
+        {
+          "language": "en",
+          "value": "Egg Biryani",
+          "source": "egg_name",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Anda Biryani",
+          "source": "egg_name",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Hyderabadi Egg Dum Biryani",
+          "source": "egg_te",
+          "kind": "attested"
+        },
+        {
+          "language": "en",
+          "value": "Anda Biriyani",
+          "source": "egg_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "ఎగ్ ధం బిర్యానీ",
+          "source": "egg_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te",
+          "value": "హైదరాబాదీ ఎగ్ ధం బిర్యానీ",
+          "source": "egg_te",
+          "kind": "attested"
+        },
+        {
+          "language": "te-Latn",
+          "value": "Egg Dum Biriyani",
+          "source": "egg_te",
+          "kind": "transliteration"
+        },
+        {
+          "language": "te",
+          "value": "ఎగ్ దమ్ బిర్యాని",
+          "source": "egg_dam",
+          "kind": "attested"
+        }
+      ]
+    }
+  ],
+  "dish_queries": [
+    {
+      "language": "en",
+      "value": "Biryani",
+      "source": "dum_names",
+      "kind": "attested",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "language": "en",
+      "value": "Hyderabadi Biriyani",
+      "source": "dum_names",
+      "kind": "attested",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "language": "en",
+      "value": "Dum Biryani",
+      "source": "dum_names",
+      "kind": "attested",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "language": "en",
+      "value": "Dum Ka Biryani",
+      "source": "hyd_region",
+      "kind": "attested",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "language": "te",
+      "value": "బిర్యానీ",
+      "source": "dum_te",
+      "kind": "attested",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "language": "te",
+      "value": "హైదరాబాదీ ధం బిర్యానీ",
+      "source": "dum_te",
+      "kind": "attested",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "language": "te-Latn",
+      "value": "Biriyani",
+      "source": "dum_te",
+      "kind": "transliteration",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "language": "te-Latn",
+      "value": "Hyderabadi Biryani",
+      "source": "dum_te",
+      "kind": "transliteration",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "language": "te-Latn",
+      "value": "Hyderabadi Dum Biryani",
+      "source": "dum_te",
+      "kind": "transliteration",
+      "dishes": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "raw_dum",
+      "credit": "Vismai Food",
+      "url": "https://vismaifood.com/en/hyderabadi-chicken-dum-biryani-how-to-make-hyderabadi-chicken-dum-biryani",
+      "accessed": "2026-12-31",
+      "revision": "Chicken masala, rice and dum lists, instructions 1–7 and finishing tips. Raw chicken layer. Tip 1 supports fresh onion frying but leaves depth unspecified.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p22"
+      ]
+    },
+    {
+      "id": "vegetable_dum",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/hyderabad-veg-biryani-hyderabadi-vegetable-dum-biryani-recipe/",
+      "accessed": "2026-12-31",
+      "revision": "29 October 2025. Recipe card plus illustrated gravy and layering steps 12–34. Pan gravy and sealed stovetop method.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p23"
+      ]
+    },
+    {
+      "id": "egg_dum",
+      "credit": "Swasthi Shreekanth, Indian Healthy Recipes",
+      "url": "https://www.indianhealthyrecipes.com/hyderabadi-egg-biryani-recipe-dum-biryani/",
+      "accessed": "2026-12-31",
+      "revision": "2 August 2022. Egg dum recipe card, photo guide and opening description. Select the optional ghee-fried egg finish.",
+      "rights": "link_and_original_facts",
+      "purpose": "recipe",
+      "applies_to": [
+        "p24"
+      ]
+    },
+    {
+      "id": "kachi_name",
+      "credit": "Asiya, Yummy Indian Kitchen",
+      "url": "https://yummyindiankitchen.com/hyderabadi-chicken-dum-biryani-recipe/",
+      "accessed": "2026-12-31",
+      "revision": "8 March 2022. Kachi yakhni description, chicken dum title and hara masala herb terminology only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d18",
+        "mint",
+        "coriander"
+      ]
+    },
+    {
+      "id": "dum_te",
+      "credit": "Vismai Food, Telugu edition",
+      "url": "https://vismaifood.com/te/hyderabadi-chicken-dum-biryani-how-to-make-hyderabadi-chicken-dum-biryani",
+      "accessed": "2026-12-31",
+      "revision": "Chicken title, ingredient headings and step 5. Same formulation as the English edition. Shah jeera and fresh herbs use the Telugu list.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d18",
+        "d19",
+        "d20",
+        "mint",
+        "coriander",
+        "shahi_jeera",
+        "cinnamon",
+        "clove",
+        "bay_leaf",
+        "cardamom",
+        "basmati_rice",
+        "fried_onion",
+        "saffron",
+        "garam_masala",
+        "coriander_powder"
+      ]
+    },
+    {
+      "id": "chicken_te",
+      "credit": "TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/food/restaurant-style-hyderabadi-chicken-biryani-recipe-step-by-step-guide-easy-cooking-tips-at-home-1813536.html/amp",
+      "accessed": "2026-12-31",
+      "revision": "10 May 2026. Introduction and opening heading use chicken biryani with the Hyderabad qualifier and dum spelling.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d18",
+        "chicken",
+        "biryani_masala"
+      ]
+    },
+    {
+      "id": "veg_name",
+      "credit": "Sandhiya’s Cookbook",
+      "url": "https://www.sandhiyascookbook.com/2020/04/veg-dum-biryani-vegetable-biryani.html",
+      "accessed": "2026-12-31",
+      "revision": "11 April 2020. Vegetable biryani and vegetable dum biryani in the heading.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d19"
+      ]
+    },
+    {
+      "id": "dum_names",
+      "credit": "Swasthi Shreekanth, Indian Healthy Recipes",
+      "url": "https://www.indianhealthyrecipes.com/hyderabadi-vegetable-dum-biryani-recipe/",
+      "accessed": "2026-12-31",
+      "revision": "7 August 2022. Veg dum and Hyderabadi biriyani spellings, fried onion discussion and ingredient labels. No borrowing of the curry.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d18",
+        "d19",
+        "d20",
+        "fried_onion",
+        "mint",
+        "coriander"
+      ]
+    },
+    {
+      "id": "veg_dum_te",
+      "credit": "TV9 Telugu, Chinni Enni",
+      "url": "https://tv9telugu.com/lifestyle/food/how-to-make-tasty-restaurant-style-veg-dum-biryani-at-home-check-here-is-details-in-telugu-1215914.html/amp",
+      "accessed": "2026-12-31",
+      "revision": "1 April 2024. Bilingual veg dum biryani headline.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d19"
+      ]
+    },
+    {
+      "id": "veg_short",
+      "credit": "TV9 Telugu",
+      "url": "https://tv9telugu.com/lifestyle/food/easy-veg-biryani-recipe-make-restaurant-style-flavourful-rice-at-home-details-in-telugu-1795100.html/amp",
+      "accessed": "2026-12-31",
+      "revision": "18 April 2026. Short English and Telugu veg biryani titles only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d19"
+      ]
+    },
+    {
+      "id": "egg_te",
+      "credit": "Vismai Food, Telugu edition",
+      "url": "https://vismaifood.com/te/hyderabadi-egg-dum-biryani-anda-biriyani-how-make-egg-biriyani",
+      "accessed": "2026-12-31",
+      "revision": "Egg dum title, Anda Biriyani and Veg Dum usage in the opening comparison. Terminology only.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "id": "egg_name",
+      "credit": "Usha, MySpicyKitchen",
+      "url": "https://www.myspicykitchen.net/egg-dum-biryani/",
+      "accessed": "2026-12-31",
+      "revision": "18 February 2022. Hyderabad style anda biryani in the introduction and egg biryani in the component description.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d20"
+      ]
+    },
+    {
+      "id": "hyd_region",
+      "credit": "Hyderabad District, Government of Telangana",
+      "url": "https://hyderabad.telangana.gov.in/culture-heritage/",
+      "accessed": "2026-12-31",
+      "revision": "Culture and Heritage, cuisine paragraph. Dum ka biryani as a regional term. No recipe or exclusivity claim.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d18",
+        "d19",
+        "d20"
+      ]
+    },
+    {
+      "id": "birista_name",
+      "credit": "Dassana Amit, Veg Recipes of India",
+      "url": "https://www.vegrecipesofindia.com/bombay-biryani-recipe-dum-veg-biryani/",
+      "accessed": "2026-12-31",
+      "revision": "Preparing birista, step 15. Distinguish a separate fried onion component from onions softened in gravy.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "fried_onion"
+      ]
+    },
+    {
+      "id": "masala_terms",
+      "credit": "Swasthi Shreekanth, Indian Healthy Recipes",
+      "url": "https://www.indianhealthyrecipes.com/punjabi-garam-masala-powder-recipe/",
+      "accessed": "2026-12-31",
+      "revision": "Spice blend and substitutions discussion. Garam masala and biryani masala are distinct mixes. No formula inferred.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "garam_masala",
+        "biryani_masala"
+      ]
+    },
+    {
+      "id": "egg_dam",
+      "credit": "The Telugu News",
+      "url": "https://thetelugunews.com/food-recipes/egg-dum-biryani-recipe-in-telugu-2.html",
+      "accessed": "2026-12-31",
+      "revision": "Egg dum headline and introduction. Short final vowel as printed.",
+      "rights": "link_and_original_facts",
+      "purpose": "terminology",
+      "applies_to": [
+        "d20"
+      ]
+    }
+  ],
+  "ingredient_count": 111,
+  "ingredients_sha256": "6cd8086139dc53d87c045d1e2992f7c051fab4c6d74b9e2a963267fb089fd6b1",
+  "preparation_count": 24,
+  "preparations_sha256": "968c48f64d201a1eb472995b39c178f0e879f4cddaf1f9d2021c34b60aed6655"
+}
