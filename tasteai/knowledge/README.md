@@ -85,6 +85,17 @@ A search term can name a group of distinct dishes. The manifest lists those IDs 
 
 The [manifest](candidate_1_3/manifest.json) credits recipe and terminology sources. Component locators in the [preparations](candidate_1_3/preparations.jsonl) distinguish selected options from published facts. All 21 preparations remain pending. Descriptive observations supply no measured bands. An explicit similarity request gets clarification in discovery because the catalog cannot verify a comparison.
 
+## Batch 4 • opt-in 1.4.0
+
+~~~sh
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate_1_4
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate_1_4 --show "Biryani" --check "Vegetarian biryani without paneer"
+~~~
+
+Pass the same catalog from `load(BATCH4)` to parsing and screening. The loader verifies all five cumulative ingredient and preparation streams in order. It retains earlier query groups alongside the new family. Omit the directory to return to the pilot. Discovery still uses the pilot vocabulary.
+
+The [manifest](candidate_1_4/manifest.json) credits each formulation and the terminology references. The [records](candidate_1_4/preparations.jsonl) scope fats to components and preserve cooking history before the covered dum and rest. A separate fried onion component differs from sautéed gravy onions. Unspecified frying depth blocks a no-deep-frying request. A spice blend with unknown constituents prevents confirmation of absence. Only the selected vegetable formulation has complete ingredient coverage among the three. Source comments on fragrance remain qualitative. All 24 preparations await review and lack offer prices.
+
 ## Pilot scope and attribution
 
 | ID | Primary reference | Formulation and limits |
