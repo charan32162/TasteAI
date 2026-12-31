@@ -11,9 +11,10 @@ from .schema import Preparation
 
 # Oiled wells and pressed dough in an oiled pan cannot support a
 # blanket no-frying claim. Classify every stage before proving any method.
-_FRYING = {"deep_fried", "pan_fried", "tempered", "sauteed", "oiled_mould", "pan_cooked"}
+_FRYING = {"deep_fried", "pan_fried", "tempered", "sauteed", "oiled_mould", "pan_cooked", "fried_garnish"}
 _OTHER_STAGES = {"soaked", "blanched", "marinated", "fermented", "baked",
-                 "griddled", "steamed", "grilled", "boiled", "ground"}
+                 "griddled", "steamed", "grilled", "boiled", "ground", "roasted",
+                 "leavened", "water_soaked", "yogurt_dressed", "pressure_cooked", "reduced"}
 
 
 @dataclass(frozen=True)
@@ -33,8 +34,15 @@ def _method_evidence(p: Preparation):
         "preparation_complete": p.methods_complete and methods <= _FRYING | _OTHER_STAGES,
         "deep_fried": "deep_fried" in methods,
         "fried": bool(methods & _FRYING),
+        "no_tempering": "tempered" not in methods and not any(
+            c.role == "tempering" and c.state not in {"absent", "omitted"} for c in p.components),
+        "no_filling": p.form != "filled" and not any(
+            c.role == "filling" and c.state not in {"absent", "omitted"} for c in p.components),
+        "no_fermentation": "fermented" not in methods,
+        "filled": p.form == "filled" and any(c.role == "filling" and c.state == "present"
+                                             for c in p.components),
         **{key: key in methods for key in ("baked", "grilled", "steamed", "fermented",
-                                           "pan_cooked", "pan_fried")},
+                                           "pan_cooked", "pan_fried", "tempered", "leavened")},
     }
 
 
@@ -77,9 +85,10 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
     # Resolve dish and variant names only outside negative operands.
     _, positive = split_exclusions(request.target_text, catalog)
     names = catalog.title_mentions(positive, request.required_ingredients)
-    named = {catalog.dish_names[name] for name in names if name in catalog.dish_names}
-    variants = {catalog.preparation_names[name] for name in names if name in catalog.preparation_names}
-    if (not title_supported(p.name, intent) or named - {p.dish} or variants - {key}):
+    if not title_supported(p.name, intent) or any(
+        catalog.preparation_names[name] != key if name in catalog.preparation_names
+        else p.dish not in catalog.dish_ids(name) for name in names
+    ):
         blockers.append("dish")
 
     diets = {d.replace("-", "_") for d in request.dietary_requirements}
@@ -98,7 +107,7 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
         elif status != "absent":
             blockers.append(f"exclusion_unverified:{term}")
     for term in request.required_ingredients:
-        if catalog.ingredient_status(key, term) != "present":
+        if not catalog.has_ingredient(key, term):
             blockers.append(f"required_unverified:{term}")
 
     methods = _method_evidence(p)
