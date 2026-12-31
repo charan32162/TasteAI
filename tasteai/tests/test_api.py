@@ -47,6 +47,34 @@ def database_override():
 
 
 class ApiTests(unittest.TestCase):
+    def test_batch_three_inspection_keeps_discovery_separate(self):
+        from tasteai.knowledge import BATCH3, load
+
+        def search(query):
+            response = self.client.post("/api/v1/food/search", json={"query": query})
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        def shortlist():
+            return [r["dish_id"] for r in search("Vegetarian only under ₹200")["recommendations"]]
+
+        baseline = shortlist()
+        self.assertTrue(baseline)
+        self.assertEqual(len(load(BATCH3).preparations), 21)
+        self.assertEqual(shortlist(), baseline)
+        for query in ("Dosa must include tamarind", "Rava Idli must include curd",
+                      "Pesarattu with upma filling", "Idli must contain పెరుగు"):
+            result = search(query)
+            self.assertIn("unverified required ingredient", result["intent"]["unsupported_constraints"])
+            self.assertTrue(result["clarification"], query)
+            self.assertEqual(result["recommendations"], [], query)
+        result = search("Something similar to Pulihora without peanuts")
+        self.assertEqual(result["intent"]["reference_dish"], "pulihora")
+        self.assertIn("peanuts", result["intent"]["excluded_ingredients"])
+        self.assertIn("reference comparison unavailable", result["intent"]["unsupported_constraints"])
+        self.assertIn("similarity", result["clarification"])
+        self.assertEqual(result["recommendations"], [])
+
     def test_offline_inspection_does_not_expand_live_search(self):
         from tasteai.food_request import parse_intent
         from tasteai.knowledge import CANDIDATE, load

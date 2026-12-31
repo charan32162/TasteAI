@@ -606,6 +606,8 @@ def search_results(db: Session, user: User | None, request_data: FoodSearchReque
         "clarification": (
             "Enter a per-person or per-dish limit. Group totals cannot be checked against individual prices."
             if "group budget" in intent["unsupported_constraints"]
+            else "I can't verify similarity to that dish. Which ingredients or characteristics should I look for?"
+            if "reference comparison unavailable" in intent["unsupported_constraints"]
             else "Please complete the ingredient, preparation or price restriction."
             if {"incomplete restriction", "unverified required attribute", "unverified required ingredient"}.intersection(
                 intent["unsupported_constraints"])

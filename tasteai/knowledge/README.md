@@ -61,6 +61,30 @@ Methods are recorded from the stated inputs to serving. `ground` is a preparatio
 
 An ingredient path can establish a botanical source without identifying a more specific form. Peanut and sesame oils are indexed separately from their source seeds. The broad plant identity does not prove oil use. For partial compositions a missing path remains unknown, even when a particular option was omitted. These checks cannot certify allergen safety.
 
+## Batch 3 • opt-in 1.3.0
+
+```sh
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate_1_3
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate_1_3 --show "MLA Pesarattu" --check "Pesarattu without wheat"
+python -m tasteai.knowledge --directory tasteai/knowledge/candidate_1_3 --show "పులిహోర" --check "Pulihora without tamarind"
+python -m unittest tasteai.tests.test_regional_batch_three
+```
+
+Use `load(BATCH3)` for offline parsing and screening. The loader checks the packaged 1.0.0, 1.1.0 and 1.2.0 ancestors in order, then appends the two 1.3.0 JSONL files. Each manifest pins its parent and cumulative counts and digests. Alias additions accumulate per release. To inspect an earlier snapshot, pass its directory or omit the argument for the pilot. No database migration or live catalog switch is involved.
+
+A search term can name a group of distinct dishes. The manifest lists those IDs in `dish_queries`. Widening a previous alias requires its original ID in `extends` and in the new set. Canonical names and preparation aliases remain exclusive. For example, generic Idli covers two dishes, Rava Idli selects d13 and Plain Idli selects d10. Telugu and Romanized labels apply to these selections only.
+
+| ID | Selected formulation | Limits for screening |
+|---|---|---|
+| p16 | The existing Pesarattu dish gains an onion-topped crepe filled with tomato upma. The filling expands through semolina to wheat. | Outer and filling oils are unspecified. Omitted finishing ghee cannot establish a dairy exclusion. Turmeric and coriander differ between list and method. |
+| p17 | Wheat semolina, yogurt, ghee, cashew, tempering, baking soda and steam. | Unidentified mould oil. Steaming coexists with earlier frying. The batter uses instant leavening. |
+| p18 | Whole urad rings, deep frying, a water dip and tempered yogurt with split urad and garnishes. | Neither frying nor tempering oil is identified. Hing carrier is unresolved. The plain ring's oil is specific to p14. |
+| p19 | Mustard paste, tamarind extract, sesame oil, peanuts and two temperings. | Hing appears only in the list and jaggery only in the method. |
+| p20 | Samba rice, lemon zest and juice, sesame oil, peanuts, mustard and pulses. | Complete for this selection. Serrano colour is unspecified. Oil establishes sesame exposure without proving separate seeds. |
+| p21 | Grated raw mango, cooked rice, roasted peanuts and cashews, hing and tempering. | Oil, hing carrier and earlier preparation of the rice and nuts remain unresolved. |
+
+The [manifest](candidate_1_3/manifest.json) credits recipe and terminology sources. Component locators in the [preparations](candidate_1_3/preparations.jsonl) distinguish selected options from published facts. All 21 preparations remain pending. Descriptive observations supply no measured bands. An explicit similarity request gets clarification in discovery because the catalog cannot verify a comparison.
+
 ## Pilot scope and attribution
 
 | ID | Primary reference | Formulation and limits |
