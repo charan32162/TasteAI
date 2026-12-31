@@ -17,6 +17,14 @@ CANDIDATE = Path(__file__).with_name("candidate")
 BATCH2 = Path(__file__).with_name("candidate_1_2")
 BATCH3 = Path(__file__).with_name("candidate_1_3")
 
+# A source remains relevant to exclusions. A positive request for a distinct
+# ingredient needs at least one path that does not pass through a derivative.
+_DERIVATIVES = {
+    "sesame": {"sesame_oil"}, "peanut": {"peanut_oil"},
+    "milk": {"yogurt", "ghee", "paneer"},
+    "rice": {"rice_flour", "rice_rava", "idli_rava", "poha"},
+}
+
 
 def normalize(text: str) -> str:
     """Preserve Telugu vowel signs and viramas, including when surrounded by punctuation."""
@@ -272,15 +280,18 @@ class Catalog:
         return composition.status(key)
 
     def has_ingredient(self, preparation, term):
-        """An oil identifies its source for avoidance, not a serving of seeds."""
+        """Check the required form independently of source-based exclusions."""
         if self.ingredient_status(preparation, term) != "present":
             return False
         key = self.ingredient(term)
-        if key not in {"sesame", "peanut"} or f"{key}_oil" not in self.composition[preparation].present:
+        if self.manifest.schema_version != "1.3" and key not in {"sesame", "peanut"}:
+            return True
+        derivatives = _DERIVATIVES.get(key)
+        if not derivatives or derivatives.isdisjoint(self.composition[preparation].present):
             return True
 
         def separate(item):
-            return item == key or (item != f"{key}_oil" and any(
+            return item == key or (item not in derivatives and any(
                 separate(child) for child in self.ingredients[item].includes))
 
         return any(separate(item) for c in self.preparations[preparation].components

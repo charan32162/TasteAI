@@ -58,7 +58,8 @@ def synthetic(catalog):
         "base": "rice lemon_zest", "oil": "sesame_oil", "tempering": "peanut mustard"})
     sample("fruit", "d17", "Raw Mango Pulihora", "sauteed", {
         "base": "rice raw_mango", "oil": "cooking_oil", "garnish": "peanut"}, partial=True, uncertain=True)
-    aliases = {term: "wrap" for term, p in catalog.preparation_names.items() if p == "p16"}
+    variants = {"p07": "plain", "p16": "wrap"}
+    aliases = {term: variants[p] for term, p in catalog.preparation_names.items() if p in variants}
     return replace(catalog, preparations=rows, composition=composition, preparation_names=aliases)
 
 
@@ -280,6 +281,86 @@ class BatchThreeTests(unittest.TestCase):
         self.assertEqual(self.c.ingredient_status("p20", "cashew"), "absent")
         self.assertEqual(self.c.ingredient_status("p21", "sesame oil"), "unknown")
         self.assertEqual(self.c.ingredient_status("p21", "mustard seeds"), "present")
+
+    def test_negated_stage_adjectives_cannot_reverse_scope(self):
+        for query, method, real, accepted in (
+            ("Non-tempered Garelu", "no_tempering", {"p14"}, {"ring"}),
+            ("Untempered Perugu Garelu", "no_tempering", set(), set()),
+            ("Lemon Rice non tempered", "no_tempering", set(), set()),
+            ("Tempering free Lemon Rice", "no_tempering", set(), set()),
+            ("Perugu Garelu must be untempered", "no_tempering", set(), set()),
+            ("Unfilled Pesarattu", "no_filling", {"p07", "p08"}, {"plain"}),
+            ("Pesarattu, non-filled", "no_filling", {"p07", "p08"}, {"plain"}),
+            ("Filled Pesarattu", "filled", {"p16"}, {"wrap"}),
+            ("Idli must be non-fermented", "no_fermentation", {"p17"}, {"cake"}),
+        ):
+            with self.subTest(query=query):
+                intent = self.parse(query)
+                self.assertEqual(intent["preparation_restrictions"], [method])
+                self.assertEqual(self.matches(query), real)
+                self.assertEqual({k for k in self.samples.preparations
+                                  if screen(self.samples, k, intent).eligible}, accepted)
+        for query in ("Non-leavened Idli", "Unleavened Rava Idli", "Non-tempered Lemon Rice",
+                      "Filled Pesarattu without filling", "Upma-filled Pesarattu without filling",
+                      "Plain Pesarattu with Upma filling"):
+            with self.subTest(query=query):
+                self.assertFalse(self.matches(query))
+                self.assertFalse(any(screen(self.samples, k, self.parse(query)).eligible
+                                     for k in self.samples.preparations))
+        self.assertIn("preparation", self.parse("Filled Pesarattu without filling")["contradictions"])
+
+    def test_tempering_medium_needs_stage_specific_evidence(self):
+        for query in ("Lemon Rice tempered in peanut oil", "Peanut-oil tempered Lemon Rice",
+                      "Coconut oil tempered Perugu Garelu", "Perugu Garelu tempered using coconut oil",
+                      "Perugu Garelu in coconut oil", "Rava Idli tempered with ghee",
+                      "Rava Idli with ghee for tempering", "Garelu with coconut oil for tempering"):
+            with self.subTest(query=query):
+                intent = self.parse(query)
+                self.assertIn("unverified cooking medium", intent["unsupported_constraints"])
+                self.assertFalse(self.matches(query))
+                self.assertFalse(any(screen(self.samples, k, intent).eligible for k in self.samples.preparations))
+        self.assertEqual(self.matches("Lemon Rice with sesame oil"), {"p20"})
+        self.assertEqual(self.matches("Garelu with coconut oil"), {"p14"})
+        self.assertEqual(self.matches("Perugu Garelu must be tempered"), {"p18"})
+
+    def test_positive_ingredient_form_and_source_exclusions(self):
+        for title, key, source, form in (
+            ("Rava Idli", "p17", "milk", "ghee"),
+            ("Perugu Garelu", "p18", "milk", "curd"),
+            ("Sarva Pindi", "p11", "rice", "rice flour"),
+            ("Lemon Rice", "p20", "sesame seeds", "sesame oil"),
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(self.c.ingredient_status(key, source), "present")
+                self.assertFalse(self.matches(f"{title} without {source}"))
+                self.assertFalse(self.matches(f"{title} must include {source}"))
+                self.assertEqual(self.matches(f"{title} must include {form}"), {key})
+        for query in ("Rava Idli with curd and milk", "Perugu Garelu must contain milk"):
+            self.assertFalse(any(screen(self.samples, k, self.parse(query)).eligible
+                                 for k in self.samples.preparations))
+        self.assertEqual(self.matches("Idli with rice"), {"p13"})
+        self.assertFalse(self.matches("Idli with rice flour"))
+
+    def test_separate_ingredient_paths_survive_processing(self):
+        # Compare independent test variants with and without separate additions.
+        for extra in (False, True):
+            row = self.samples.preparations["cake"]
+            items = ("peanut_oil", "sesame_oil", "rice_flour")
+            if extra:
+                items += ("peanut", "sesame", "rice", "milk")
+            oil = Component(role="oil", items=items[:2], state="present", kind="curated",
+                            locator="test", source="fixture")
+            base = oil.model_copy(update={"role": "base", "items": items[2:]})
+            row = row.model_copy(update={"components": (*row.components, oil, base)})
+            evidence = _validate(row, self.c.ingredients, _expand(self.c.ingredients),
+                                 {"fixture": SimpleNamespace(purpose="recipe", applies_to=("cake",))})
+            sample = replace(self.samples, preparations={"cake": row}, composition={"cake": evidence})
+            for item in ("milk", "rice", "peanuts", "sesame seeds"):
+                self.assertEqual(screen(sample, "cake", self.parse("Rava Idli with " + item)).eligible,
+                                 extra, item)
+                self.assertFalse(screen(sample, "cake", self.parse("Rava Idli without " + item)).eligible)
+            self.assertFalse(screen(sample, "cake", self.parse("Steamed Rava Idli without oil")).eligible)
+            self.assertFalse(screen(sample, "cake", self.parse("Rava Idli tempered in sesame oil")).eligible)
 
     def test_combined_negation_contradictions_and_unsupported_requirements(self):
         for phrase in ("no tamarind or cashews", "without cashews and tamarind",
