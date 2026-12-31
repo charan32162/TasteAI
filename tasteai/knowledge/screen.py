@@ -33,7 +33,8 @@ def _method_evidence(p: Preparation):
         "preparation_complete": p.methods_complete and methods <= _FRYING | _OTHER_STAGES,
         "deep_fried": "deep_fried" in methods,
         "fried": bool(methods & _FRYING),
-        **{key: key in methods for key in ("baked", "grilled", "steamed", "fermented")},
+        **{key: key in methods for key in ("baked", "grilled", "steamed", "fermented",
+                                           "pan_cooked", "pan_fried")},
     }
 
 
@@ -104,7 +105,9 @@ def screen(catalog: Catalog, key: str, intent: dict) -> Screening:
     if " only steamed " in text and set(p.methods) - {"soaked", "ground", "fermented", "steamed"}:
         methods["steamed"] = False
     for method in request.preparation_restrictions:
-        if not preparation_supported(methods, method):
+        # Potential frying rules out "no frying" but does not prove "fried".
+        unproven_fry = method == "fried" and not set(p.methods) & {"pan_fried", "deep_fried"}
+        if unproven_fry or not preparation_supported(methods, method):
             blockers.append(f"method_unverified:{method}")
     for feature, direction in request.mandatory_attributes.items():
         if not _meets_band(p, feature, direction, text):

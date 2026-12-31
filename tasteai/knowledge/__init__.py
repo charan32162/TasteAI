@@ -262,28 +262,39 @@ class Catalog:
             return "unknown"
         return composition.status(key)
 
-    def title_mentions(self, text, required=()):
-        """Match separate titles left to right. A longer name owns its whole span."""
-        names = self.dish_names.keys() | self.preparation_names.keys()
+    def _titles(self, text, required, generic=()):
+        """Yield each longest title and the unclaimed words immediately before it."""
+        names = self.dish_names.keys() | self.preparation_names.keys() | set(generic)
         # A required compound such as idli rava can also contain a dish name.
         compounds = {name for name, key in self.ingredient_names.items()
                      if " " in name and self.ingredients[key].name in required}
         phrases = names | compounds | {name + "s" for name in compounds}
         words = normalize(text).split()
         longest = max((len(name.split()) for name in phrases), default=1)
-        found = set()
-        start = 0
+        start = previous = 0
         while start < len(words):
             for end in range(min(len(words), start + longest), start, -1):
                 term = " ".join(words[start:end])
                 if term in phrases:
                     if term in names:
-                        found.add(term)
-                    start = end
+                        yield term, words[previous:start]
+                    start = previous = end
                     break
             else:
                 start += 1
-        return found
+
+    def title_mentions(self, text, required=()):
+        return {name for name, _ in self._titles(text, required)}
+
+    def title_ingredients(self, text, required, generic):
+        """A separate qualifier binds, but words inside an indexed name do not."""
+        longest = max((len(name.split()) for name in self.ingredient_names), default=0)
+        for _, prefix in self._titles(text, required, generic):
+            for size in range(min(len(prefix), longest), 0, -1):
+                key = self.ingredient(" ".join(prefix[-size:]))
+                if key:
+                    yield self.ingredients[key].name
+                    break
 
     def variants(self, name):
         term = normalize(name)
@@ -342,8 +353,10 @@ def _layers(folder):
     if m.schema_version != "1.0":
         layers.insert(0, (PILOT, read(PILOT)))
     for i, (_, part) in enumerate(layers):
-        if i and (part.parent != layers[i - 1][1].release or not part.release.startswith(f"1.{i}.")):
+        if not part.release.startswith(f"1.{i}.") or (i and part.parent != layers[i - 1][1].release):
             raise ValueError("invalid snapshot parent or release")
+        if part.release == "1.0.0" and part.parent is not None:
+            raise ValueError("initial pilot cannot have a parent")
         if part.schema_version != f"1.{i}" or (i < len(layers) - 1 and part.release != f"1.{i}.0"):
             raise ValueError("invalid packaged parent")
         if i < 2 and part.ingredient_aliases:

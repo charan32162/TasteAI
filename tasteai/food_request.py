@@ -227,6 +227,7 @@ def _requirements(text, proteins, catalog):
 _DISH_TERM = re.compile(
     r"\b(?:biryani|dosa|idli|pesarattu|paratha|pizza|burger|samosa|pulao|noodles|pasta|vada|upma|poha|uttapam|kheer|rasam|khichdi|roti|naan|tikka|pongal)\b"
 )
+_FRYING = re.compile(r"(?P<deep>deep[- ])?fr(?:y|ying|ied)")
 
 
 def _dish_suffix(clause, catalog):
@@ -244,7 +245,7 @@ def _dish_suffix(clause, catalog):
             # A dual-use name such as poha can still belong to the list.
             continue
         last = re.split(r"[,&]|\b(?:and|or)\b", clause[:gap.start()])[-1]
-        if catalog.ingredient(last):
+        if catalog.ingredient(last) or _FRYING.fullmatch(last.strip()):
             return gap.start()
     return len(clause)
 
@@ -320,7 +321,8 @@ def parse_intent(query: str, budget_max: int | None = None, *,
         alias: protein for protein, aliases in protein_aliases.items() for alias in aliases
     }
     required, methods, mandatory, unsupported_terms, compounds = _requirements(text, alias_to_protein, catalog)
-    if catalog is not None and catalog.manifest.schema_version == "1.2":
+    batch_two = catalog is not None and catalog.manifest.schema_version == "1.2"
+    if batch_two:
         # These stage claims are available only in explicit offline inspection.
         if re.search(r"\b(?:non[- ]?|un|not |no |without |avoid )(?:ferment(?:ed|ation)|steam(?:ed|ing))\b", text):
             unsupported_terms.add("unverified negative method")
@@ -340,13 +342,11 @@ def parse_intent(query: str, budget_max: int | None = None, *,
         # In offline inspection retain the compound "frying oil" for
         # exclusion checks as well as the conservative method restriction.
         if catalog is not None and label == "no_frying" and catalog.ingredient("frying oil"):
-            pattern += r"(?!\s+oil\b)"
-            if re.search(r"\b(?:no|avoid|without|not) frying oil\b", text):
-                methods.add(label)
-        text, found = re.subn(pattern, " ", text)
+            pattern += r"(?![- ]oil\b)"
+        # Keep a shared negator until the list is split, e.g. "no frying or oil".
+        text, found = re.subn(pattern + r"(?!\s*(?:[,&]|(?:and|or)\b))", " ", text)
         if found:
             methods.add(label)
-    prep = sorted(methods)
     text = re.sub(r"\s+", " ", text.replace(_PRICE, " "))
     target_text = text.strip()
     minimum, budget, budget_target = bounds.minimum, bounds.maximum, bounds.target
@@ -360,6 +360,18 @@ def parse_intent(query: str, budget_max: int | None = None, *,
     )
     protein_pattern = re.compile(rf"\b(?:{protein_terms})\b")
     clauses, negative_text = split_exclusions(text, catalog)
+    if batch_two:
+        required.update(catalog.title_ingredients(negative_text, required, _DISH_TERM.findall(negative_text)))
+        # Resolve cooking adjectives outside exclusions. A named ingredient
+        # does not establish which stage used it (e.g. paste vs frying oil).
+        positive = negative_text.replace("-", " ")
+        for stage in re.findall(r"\b(?:grilled|baked|deep fried|pan fried|pan cooked|air ?fried|fried)\b", positive):
+            if stage.startswith("air"):
+                unsupported_terms.add("unverified cooking method")
+            else:
+                methods.add(stage.replace(" ", "_"))
+        if re.search(r"\b(?:(?:fried|cooked) (?:in|using|with (?:\w+ ){0,2}oil)|for (?:deep )?frying)\b", positive):
+            unsupported_terms.add("unverified cooking medium")
     excluded_proteins_set = {
         alias_to_protein[alias] for clause, _ in clauses for alias in protein_pattern.findall(clause)
     }
@@ -390,11 +402,17 @@ def parse_intent(query: str, budget_max: int | None = None, *,
     for clause, aversion in clauses:
         for part in re.split(r"[,&]|\b(?:and|or)\b", clause):
             phrase = re.sub(r"^any\s+", "", part.strip())
+            if frying := _FRYING.fullmatch(phrase):
+                methods.add("no_deep_frying" if frying["deep"] else "no_frying")
+                continue
+            if catalog is not None and catalog.ingredient(phrase) == "frying_oil":
+                methods.add("no_frying")
             quality = re.sub(r"^(?:anything |something )?too ", "", phrase)
             if phrase and quality not in excluded_phrases and (aversion or phrase not in alias_to_protein):
                 vocabulary = _default_catalog() if catalog is None else catalog
                 key = vocabulary.ingredient_names.get(phrase)
                 avoid.append(vocabulary.ingredients[key].name if key else phrase)
+    prep = sorted(methods)
     # A comma-separated follow-up can revise a soft spice preference.
     spice_text = next((part for part in reversed(text.split(",")) if re.search(
         r"\b(?:spicy|spice|hot|chilli|chili|teekha|mild)\b", part)), text)
@@ -538,7 +556,7 @@ def parse_intent(query: str, budget_max: int | None = None, *,
     }
     numbered = re.search(r"\b(chicken|paneer|gobi|mushroom|fish|prawn)[ -]+65\b", negative_text)
     data["target_dish"] = numbered[1] + " 65" if numbered else " ".join(data["dish_terms"]) or None
-    if catalog is not None and catalog.manifest.schema_version == "1.2" and not numbered:
+    if batch_two and not numbered:
         names = catalog.title_mentions(negative_text, required)
         if len(names) == 1:
             name = next(iter(names))

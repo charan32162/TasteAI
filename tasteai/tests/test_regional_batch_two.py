@@ -9,6 +9,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from tasteai.food_request import parse_intent
 from tasteai.knowledge import BATCH2, CANDIDATE, PILOT, Composition, load
@@ -212,6 +213,73 @@ class BatchTwoTests(unittest.TestCase):
         self.assertEqual(parse_intent("Masala Vada")["target_dish"], "vada")
         self.assertIsNone(parse_intent("Gunta Ponganalu", catalog=load(CANDIDATE))["target_dish"])
 
+    def test_shared_negation_keeps_both_method_and_ingredients(self):
+        for query, key, method, excluded in (
+            ("Sarva Pindi without deep frying or peanuts", "p11", "no_deep_frying", ["peanuts"]),
+            ("No deep frying or నువ్వులు సర్వపిండి", "p11", "no_deep_frying", ["sesame"]),
+            ("Sarva Pindi without deep frying, sesame or peanuts", "p11", "no_deep_frying", ["peanuts", "sesame"]),
+            ("Idli without frying or oil", "p13", "no_frying", ["oil"]),
+            ("Idli with no deep-frying and oil", "p13", "no_deep_frying", ["oil"]),
+            ("No oil or frying, Idli", "p13", "no_frying", ["oil"]),
+            ("Idli without frying or ghee", "p13", "no_frying", ["ghee"]),
+        ):
+            with self.subTest(query=query):
+                intent = self.parse(query)
+                self.assertEqual(intent["preparation_restrictions"], [method])
+                self.assertEqual(intent["excluded_ingredients"], excluded)
+                self.assertTrue(screen(self.c, key, intent).blockers)
+                self.assertFalse(any(screen(self.samples, k, intent).eligible for k in self.samples.preparations))
+        self.check("Idli with no frying, steamed only", "p13", (), {"cake"})
+        self.check("Sarva Pindi without deep frying, with peanuts", "p11", (), {"sheet"})
+
+    def test_cooking_medium_cannot_be_inferred_from_paste_or_generic_oil(self):
+        for query, key in (
+            ("Masala Vada fried in coconut oil", "p15"),
+            ("Masala Vada with coconut oil for frying", "p15"),
+            ("Pesara Punukulu deep-fried in sesame oil", "p12"),
+            ("Garelu fried in peanut oil", "p14"),
+            ("Sarva Pindi cooked in groundnut oil", "p11"),
+        ):
+            with self.subTest(query=query):
+                self.check(query, key, ("clarification_required",), set())
+        self.check("Masala Vada with coconut oil", "p15", (), set())
+        self.check("Garelu with frying oil", "p14", (), set())
+
+    def test_method_modifiers_require_matching_stage_evidence(self):
+        for query, key in (("Deep-fried Idli", "p13"), ("Sarva Pindi deep fried", "p11"),
+                           ("Air-fried Masala Vada", "p15"), ("Baked Garelu", "p14"),
+                           ("Pan-cooked Medu Vada", "p14"), ("Pan-fried Idli", "p13"),
+                           ("Fried Idli", "p13"), ("Fried Sarva Pindi", "p11")):
+            with self.subTest(query=query):
+                intent = self.parse(query)
+                self.assertTrue(screen(self.c, key, intent).blockers)
+                self.assertFalse(any(screen(self.samples, k, intent).eligible for k in self.samples.preparations))
+        self.check("Deep-fried Medu Vada", "p14", (), {"ring"})
+        self.check("Deep-fried Masala Vada with chana dal", "p15", (), {"patty"})
+        self.check("Fried Medu Vada", "p14", (), {"ring"})
+        self.check("Pan-cooked Sarva Pindi", "p11", (), {"sheet"})
+
+    def test_ingredient_qualifier_does_not_collapse_to_generic_title(self):
+        for query, ingredient, eligible in (
+            ("Urad Vada", "urad dal", {"ring"}),
+            ("Urad dal Vada with chana dal", "urad dal", set()),
+            ("Split moong Pesara Punukulu", "split moong", set()),
+            ("పెసరపప్పు పెసర పునుగులు", "split moong", set()),
+            ("Rice-flour Idli", "rice flour", set()),
+            ("Sesame oil Sarva Pindi", "sesame oil", set()),
+        ):
+            with self.subTest(query=query):
+                intent = self.parse(query)
+                self.assertIn(ingredient, intent["required_ingredients"])
+                self.assertEqual({k for k in self.samples.preparations if screen(self.samples, k, intent).eligible},
+                                 eligible)
+                self.assertEqual({k for k in self.c.preparations if not screen(self.c, k, intent).blockers},
+                                 {"p14"} if eligible else set())
+        self.check("Vada", "p15", (), {"ring", "patty"})
+        self.check("Moong dal Punukulu", "p12", (), {"bean"})
+        self.check("Chana Dal Vada", "p15", (), {"patty"})
+        self.assertIn("ingredient", self.parse("Urad Vada without urad")["contradictions"])
+
     def test_previous_candidate_regressions_on_expanded_catalog(self):
         for query in ("Onion free Pesarattu", "Onion-free Pesarattu", "No onion Pesarattu",
                       "Pesarattu onion free", "Pesarattu onion-free", "Pesarattu without onion",
@@ -279,6 +347,17 @@ class InvalidBatchTests(unittest.TestCase):
                 self.stage()
         self.assertEqual(working, load(BATCH2))
         self.assertEqual(load().manifest.release, "1.0.0")
+
+    def test_root_cannot_claim_a_child_as_parent_or_another_schema_release(self):
+        pilot = shutil.copytree(PILOT, self.root.parent / "pilot")
+        path = pilot / "manifest.json"
+        original = json.loads(path.read_text(encoding="utf-8"))
+        with patch("tasteai.knowledge.PILOT", pilot):
+            for change in ({"parent": "1.2.0"}, {"release": "1.1.0"}):
+                path.write_text(json.dumps({**original, **change}), encoding="utf-8")
+                for folder in (pilot, CANDIDATE, self.root):
+                    with self.subTest(change=change, folder=folder.name), self.assertRaises(ValueError):
+                        load(folder)
 
     def test_nested_uncertainty_cycles_and_contradictions(self):
         def read(name):
